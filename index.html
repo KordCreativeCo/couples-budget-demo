@@ -758,6 +758,7 @@ input[type=range]{width:100%;accent-color:var(--ink)}
 .exp b{display:block;font-weight:500;font-size:.98rem}.exp small{display:block;font-size:.8rem;color:var(--ink-3);margin-top:2px;line-height:1.4}
 .chips .chip .muted{font-size:.72rem}
 .chips .chip svg{width:13px;height:13px;flex:none}.chips .chip{white-space:nowrap}
+.cover-photo img{object-position:center 30%}
 </style>
 </head>
 <body>
@@ -1843,7 +1844,7 @@ function personalHome(k) {
   const you = me() === k;
   return `
   <section class="cover">
-    <div class="cover-photo"><img src="${img('page_' + k)}" alt=""></div>
+    <div class="cover-photo"><img src="${img('page_' + k)}" alt="" style="object-position:${customPhoto('page_' + k) ? 'center 25%' : k === 'a' ? 'center 9%' : 'center 30%'};transform-origin:50% 25%"></div>
     <div class="cover-top"><span>${issueNo()} · ${you ? 'your page' : 'personal page'}</span>${lensSeg()}</div>
     <div class="cover-text"><h1><span class="person">${esc(nmRaw(k))}</span>${you ? ', this one\u2019s yours.' : '\u2019s page.'}</h1><div class="cover-deck">Fun money is no-questions-asked.</div></div>
   </section>
