@@ -769,16 +769,44 @@ input[type=range]{width:100%;accent-color:var(--ink)}
 .setup{margin-bottom:18px}
 .setup .bar{margin:4px 0 6px}
 .setup-list{list-style:none;margin:8px 0 0;padding:0}
-.setup-list li{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--rule)}
+.setup-list li{border-top:1px solid var(--rule)}
+.setup-row{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 4px}
+.setup-row:hover .t b{text-decoration:underline;text-underline-offset:3px}.setup-row:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.setup-row .t{display:flex;flex-direction:column;gap:2px;min-width:0}.setup-row .t small{color:var(--ink-3);font-size:.84rem}
+.setup-row .go{font-size:.84rem;color:var(--ink-3)}.setup-row .go svg{width:14px;height:14px}
 .setup-list li:first-child{border-top:0}
 .setup-list .n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:.76rem;border:1px solid var(--rule);color:var(--ink-3)}
 .setup-list .n svg{width:13px;height:13px}
 .setup-list li.done .n{background:var(--ink);border-color:var(--ink);color:var(--bg)}
-.setup-list li.done .t{opacity:.5}.setup-list li.done .t b{text-decoration:line-through}
+.setup-list li.done .t small{color:var(--ink-2)}
 .setup-list li.next .n{border-color:var(--ink);color:var(--ink)}
 .setup-list .t b{display:block;font-weight:500;font-size:.94rem}.setup-list .t small{display:block;font-size:.8rem;color:var(--ink-3);margin-top:2px}
 .needpay .h2 em{color:inherit;opacity:.8}
 @media (max-width:560px){.setup-list li{grid-template-columns:26px minmax(0,1fr)}.setup-list li>.row{grid-column:2}}
+
+/* the guided setup */
+.wz-modal{max-width:560px}
+.wz-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.wz .bar{margin:10px 0 22px}
+.wz-h{font-family:var(--display-font,inherit);font-weight:300;font-size:clamp(30px,5vw,40px);line-height:1.08;letter-spacing:-.03em;margin:0 0 10px}
+.wz-p{color:var(--ink-2);margin:0 0 20px;line-height:1.5}
+.wz-body .field{margin:0}
+.wz-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;grid-column:1/-1}
+.wz-opts{display:grid;gap:10px;grid-column:1/-1}
+.wz-opt{display:flex!important;flex-direction:column;align-items:flex-start!important;text-align:left;gap:4px;padding:14px 16px!important;height:auto!important;border-radius:14px!important;white-space:normal!important}
+.wz-opt b{font-weight:500}.wz-opt small{opacity:.75;line-height:1.4}
+.wz-list{list-style:none;margin:0 0 6px;padding:0;grid-column:1/-1}
+.wz-list li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--rule)}
+.wz-list li:first-child{border-top:0}.wz-list li span{display:flex;flex-direction:column}.wz-list small{color:var(--ink-3)}.wz-list .empty{color:var(--ink-3)}
+.wz-add{grid-column:1/-1;display:grid;gap:12px;padding:16px;border:1px solid var(--rule);border-radius:16px}
+.wz-env{grid-column:1/-1;display:grid;gap:8px}
+.wz-envrow{display:grid;grid-template-columns:1fr 140px;align-items:center;gap:12px}
+.wz-sum{grid-column:1/-1;text-align:center}
+.wz-big{font-size:clamp(44px,9vw,64px);font-weight:300;letter-spacing:-.04em;line-height:1}
+.wz-sum dl{margin:22px 0 0;text-align:left}
+.wz-sum dl div{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--rule)}
+.wz-sum dt{color:var(--ink-2)}.wz-sum dd{margin:0}.wz-sum .tot{font-weight:600;border-top:2px solid var(--ink)}
+@media (max-width:520px){.wz-row{grid-template-columns:1fr}.wz-envrow{grid-template-columns:1fr 120px}}
 </style>
 </head>
 <body>
@@ -1924,18 +1952,8 @@ const partOfDay = () => { const h = new Date().getHours(); return h < 12 ? 'morn
 /* ---------- the guided setup checklist on Home: the order a couple actually needs ---------- */
 const youPossessive = k => (typeof me === 'function' && me() === k) ? 'your' : `${nmRaw(k)}’s`;
 function setupSteps() {
-  const tracked = S.accounts.filter(a => TRACKED.includes(a.type));
-  return [
-    { key: 'pay_a', done: S.incomes.some(s => s.who === 'a'), title: `Add ${youPossessive('a')} pay`, why: 'Take-home pay and how often it lands.', act: 'addIncome', who: 'a', btn: 'Add pay' },
-    { key: 'pay_b', done: S.incomes.some(s => s.who === 'b'), title: `Add ${youPossessive('b')} pay`, why: `${nmRaw('b')} can add it on their own phone too.`, act: 'addIncome', who: 'b', btn: 'Add pay' },
-    { key: 'balances', done: tracked.some(a => +a.start !== 0), title: 'Add your bank balances', why: 'What each account says today, so every number starts true.', act: 'balances', btn: 'Add balances' },
-    { key: 'bills', done: S.bills.length > 0, title: 'Add your bills and subscriptions', why: 'Rent, power, phones, streaming. Each is set aside before safe to spend.', act: 'addBill', btn: 'Add a bill' },
-    { key: 'fun', done: !!H().funSet, title: 'Set fun money for each of you', why: 'A no-questions-asked amount each month.', act: 'funMoney', btn: 'Set fun money' },
-    { key: 'envelopes', done: !!H().envChecked, title: 'Check your envelopes', why: 'Monthly limits for groceries, eating out and more. Starter amounts are there to edit.', act: 'setupEnv', btn: 'Review' },
-    { key: 'goals', done: S.goals.length > 0 || !!H().goalsSkipped, title: 'Add a savings goal', why: 'Optional. A holiday, a house deposit or an emergency fund.', act: 'addGoal', btn: 'Add a goal', skip: 'skipGoals' },
-    ...(L.auth ? [{ key: 'invite', done: !!SYNC.me && !SYNC.me.invite, title: `Invite ${nmRaw('b') === nmRaw(me() || 'a') ? 'your partner' : nmRaw(other(me() || 'a'))}`, why: 'Send the invite code so you are both synced.', act: 'invitePartner', btn: 'Show code' }] : []),
-    { key: 'log', done: S.tx.length > 0, title: 'Log your first spend', why: 'Then watch it appear on both phones.', act: 'addTx', btn: 'Log a spend' },
-  ];
+  return [...wizardSteps().filter(x => !x.hidden).map(x => ({ ...x, why: x.done ? x.sum() : '' })),
+    { key: 'log', done: S.tx.length > 0, title: 'Log your first spend', why: S.tx.length ? 'Done' : '', act: 'addTx' }];
 }
 function setupCard() {
   if (L.demo || PEEK || L.hideSetup) return '';
@@ -1944,7 +1962,7 @@ function setupCard() {
   const next = steps.find(x => !x.done);
   return `<section class="card setup"><div class="card-h"><div><div class="h3">Set up your planner · ${done} of ${steps.length} done</div><div class="h2" style="margin-top:6px">Next: <em>${esc(next.title.charAt(0).toLowerCase() + next.title.slice(1))}</em></div></div><button class="link muted" data-act="hideSetup">Hide</button></div>
     <div class="bar thin">${'<i style="width:' + Math.round(done / steps.length * 100) + '%"></i>'}</div>
-    <ol class="setup-list">${steps.map((x, i) => `<li class="${x.done ? 'done' : x === next ? 'next' : ''}"><span class="n">${x.done ? icon('check') : i + 1}</span><span class="t"><b>${esc(x.title)}</b><small>${esc(x.why)}</small></span>${x.done ? '' : `<span class="row" style="gap:6px">${x.skip ? `<button class="link muted" data-act="${x.skip}">Skip</button>` : ''}<button class="btn sm ${x === next ? 'solid' : ''}" data-act="${x.act}"${x.who ? ` data-who="${x.who}"` : ''}>${x.btn}</button></span>`}</li>`).join('')}</ol></section>`;
+    <ol class="setup-list">${steps.map((x, i) => `<li class="${x.done ? 'done' : x === next ? 'next' : ''}"><button type="button" class="setup-row" data-act="${x.act || 'setup'}" data-k="${x.key}"><span class="n">${x.done ? icon('check') : i + 1}</span><span class="t"><b>${esc(x.title)}</b>${x.why ? `<small>${esc(x.why)}</small>` : ''}</span><span class="go">${x.done ? 'Edit' : x === next ? `<span class="btn sm solid">${done ? 'Continue' : 'Start'}</span>` : icon('right')}</span></button></li>`).join('')}</ol></section>`;
 }
 function statement({ figure, label, perDay, daysLeft, status, facts, pace, used = null, usedLabel = 'Budget used' }) {
   const t = today(), ym = ymOf(t), days = monthEnd(ym).getDate(), d = t.getDate();
@@ -3166,6 +3184,188 @@ function ilogEdit(l) {
     onSave: v => commit(() => Object.assign(l, v), 'Saved.', true), onDelete: () => commit(() => { S.ilog = S.ilog.filter(x => x.id !== l.id); }, 'Removed.', true) });
 }
 
+/* Deluxe Couples Budget Planner — the guided setup: one question per screen, in the order a couple needs it.
+   Opens straight after "Create our planner", and again from the checklist on Home (any step, any time). */
+'use strict';
+
+let WZ = null; // { i: step index }
+const SPLIT_FREQS = () => FREQS.filter(f => !['quarterly'].includes(f[0]));
+const myKey = () => me() || 'a';
+const theirKey = () => other(myKey());
+const firstPay = k => S.incomes.find(s => s.who === k && s.kind === 'salary' && s.active !== false) || S.incomes.find(s => s.who === k);
+const isDefaultName = n => DEFAULT_NAMES.includes(String(n || '').trim());
+const nmOr = (k, fallback) => isDefaultName(P(k).name) ? fallback : nmRaw(k);
+const payLine = s => s ? `${money(s.amt)} ${(FREQS.find(f => f[0] === s.freq) || [, s.freq])[1].toLowerCase()}` : '';
+
+/* every step: what it asks, how it knows it's done, and a one-line summary for the checklist */
+function wizardSteps() {
+  const a = myKey(), b = theirKey(), tracked = S.accounts.filter(x => TRACKED.includes(x.type));
+  const steps = [
+    { key: 'names', title: 'Your names', done: !isDefaultName(P('a').name) && !isDefaultName(P('b').name),
+      sum: () => `${nmRaw(a)} & ${nmRaw(b)} · ${H().currency}` },
+    { key: 'pay_me', title: 'Your pay', done: S.incomes.some(s => s.who === a), sum: () => payLine(firstPay(a)) },
+    { key: 'pay_them', title: `${nmOr(b, 'Your partner')}’s pay`, done: S.incomes.some(s => s.who === b) || !!H().payLater,
+      sum: () => firstPay(b) ? payLine(firstPay(b)) : `${nmRaw(b)} will add it` },
+    { key: 'split', title: 'How you share costs', done: !!H().splitSet, sum: () => METHODS[H().split.method]?.name || '' },
+    { key: 'balances', title: 'Your bank balances', done: !!H().balSet || tracked.some(x => +x.start !== 0),
+      sum: () => money(tracked.reduce((t, x) => t + acctBalance(x), 0)) + ' across ' + tracked.length + ' accounts' },
+    { key: 'bills', title: 'Bills and subscriptions', done: S.bills.length > 0 || !!H().billsNone,
+      sum: () => S.bills.length ? `${S.bills.length} bill${S.bills.length > 1 ? 's' : ''}` : 'None yet' },
+    { key: 'fun', title: 'Fun money', done: !!H().funSet, sum: () => `${money(+P(a).fun || 0)} and ${money(+P(b).fun || 0)} a month` },
+    { key: 'envelopes', title: 'Your envelopes', done: !!H().envChecked,
+      sum: () => money(S.categories.reduce((t, c) => t + (+c.budget || 0), 0)) + ' a month' },
+    { key: 'goal', title: 'A savings goal', optional: true, done: S.goals.length > 0 || !!H().goalsSkipped,
+      sum: () => S.goals.length ? S.goals.map(g => g.name).slice(0, 2).join(', ') : 'Skipped for now' },
+  ];
+  if (L.auth) steps.push({ key: 'invite', title: `Invite ${nmOr(b, 'your partner')}`, done: !!SYNC.me && !SYNC.me.invite || !!H().inviteSent,
+    sum: () => SYNC.me && !SYNC.me.invite ? 'Joined' : 'Code sent' });
+  steps.push({ key: 'finish', title: 'Ready', done: true, hidden: true });
+  return steps;
+}
+const wizardNext = () => { const st = wizardSteps(); const i = st.findIndex(s => !s.done && !s.hidden); return i < 0 ? st.length - 1 : i; };
+
+function setupWizard(at) {
+  const st = wizardSteps();
+  const i = typeof at === 'string' ? Math.max(0, st.findIndex(s => s.key === at)) : typeof at === 'number' ? at : 0;
+  WZ = { i };
+  drawWizard();
+}
+function wizGo(d) { const st = wizardSteps(); WZ.i = clamp(WZ.i + d, 0, st.length - 1); drawWizard(); }
+
+const wField = (name, label, inner, hint = '') => `<div class="field full"><label for="wz_${name}">${label}</label>${inner}${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
+const wInput = (name, val, type = 'number', extra = '') => `<input class="input${type === 'number' ? ' money-in' : ''}" id="wz_${name}" name="${name}" type="${type}" value="${esc(val ?? '')}" ${type === 'number' ? 'step="any" inputmode="decimal" placeholder="0.00"' : ''} ${extra}>`;
+const wSelect = (name, val, opts) => `<select class="input" id="wz_${name}" name="${name}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+const wChips = (name, val, opts) => `<div class="chips" data-wchips="${name}">${opts.map(([v, l]) => `<button type="button" class="chip ${String(v) === String(val) ? 'on' : ''}" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div><input type="hidden" name="${name}" value="${esc(val)}">`;
+
+function wizardBody(step) {
+  const a = myKey(), b = theirKey();
+  switch (step.key) {
+    case 'names': return {
+      h: 'Who’s this <em>planner for?</em>', p: 'Just first names. You can change them any time in Settings.',
+      body: wField('me', 'Your first name', wInput('me', isDefaultName(P(a).name) ? '' : P(a).name, 'text', 'maxlength="40" autocomplete="given-name"'))
+        + wField('them', 'Your partner’s first name', wInput('them', isDefaultName(P(b).name) ? '' : P(b).name, 'text', 'maxlength="40" autocomplete="off"'))
+        + wField('cur', 'Your currency', wSelect('cur', H().currency, CURRENCIES.map(([c, l]) => [c, `${c} · ${l}`]))),
+      save: v => { if (!v.me || !v.them) return 'Add both first names.'; P(a).name = v.me; P(b).name = v.them; H().currency = v.cur; _fmt = {}; } };
+    case 'pay_me': case 'pay_them': {
+      const k = step.key === 'pay_me' ? a : b, s = firstPay(k) || {}, mine = k === a;
+      return {
+        h: mine ? 'What do you <em>take home?</em>' : `What does ${esc(nmRaw(k))} <em>take home?</em>`,
+        p: mine ? 'Your pay after tax, each payday. It logs itself on payday from now on.' : `${esc(nmRaw(k))}’s pay after tax, each payday. If you don’t know it, skip this and ${esc(nmRaw(k))} can add it on their own phone.`,
+        body: wField('amt', 'Take-home pay each payday', wInput('amt', s.amt || ''))
+          + wField('freq', 'How often', wChips('freq', s.freq || 'fortnightly', SPLIT_FREQS()))
+          + wField('anchor', 'Your most recent payday', wInput('anchor', s.anchor || todayISO(), 'date'), 'Or the next one. The planner works out the rest.'),
+        skip: mine ? null : 'They’ll add it themselves',
+        onSkip: () => { H().payLater = true; },
+        save: v => {
+          if (!(v.amt > 0)) return 'Add the amount, or skip for now.';
+          if (s.id) Object.assign(s, { amt: round2(v.amt), freq: v.freq, anchor: v.anchor });
+          else S.incomes.push({ id: uid(), who: k, name: 'Paycheck', amt: round2(v.amt), freq: v.freq, anchor: v.anchor, acct: personAcct(k), kind: 'salary', taxPct: 0, start: v.anchor < todayISO() ? v.anchor : todayISO() });
+          materialize();
+        } };
+    }
+    case 'split': return {
+      h: 'How do you want to <em>share costs?</em>', p: 'This decides each person’s share of the shared bills and spending. You can change it whenever life changes.',
+      body: `<div class="wz-opts" data-wchips="method">${Object.entries(METHODS).map(([k, m]) => `<button type="button" class="wz-opt chip ${H().split.method === k ? 'on' : ''}" data-v="${k}"><b>${esc(m.name)}</b><small>${esc(m.blurb)}</small></button>`).join('')}</div><input type="hidden" name="method" value="${esc(H().split.method)}">`,
+      save: v => { H().split.method = v.method; H().splitSet = true; } };
+    case 'balances': {
+      const list = S.accounts.filter(x => TRACKED.includes(x.type));
+      return {
+        h: 'What’s in the <em>bank today?</em>', p: 'Open your banking app and copy each balance. Every number in the planner starts from here. Leave any you don’t know at 0.',
+        body: list.map(x => wField('b_' + x.id, x.owner === 'ours' ? `${esc(x.name)} · shared` : `${esc(nmRaw(x.owner))}’s ${esc(x.name.toLowerCase())}`, wInput('b_' + x.id, round2(acctBalance(x)) || ''))).join(''),
+        save: v => { list.forEach(x => { const n = +v['b_' + x.id] || 0; x.start = round2(n); x.matchedOn = todayISO(); }); H().balSet = true; } };
+    }
+    case 'bills': return {
+      h: 'Add your <em>bills.</em>', p: 'Rent, power, phones, insurance, streaming. One at a time. Each is set aside before safe to spend, so nothing sneaks up on you.',
+      body: `<ul class="wz-list">${S.bills.map(x => `<li><span><b>${esc(x.name)}</b><small>${money(x.amt)} · ${esc(((FREQS.find(f => f[0] === x.freq) || [, x.freq])[1] || '').toLowerCase())} · ${x.scope === 'ours' ? 'shared' : esc(nmRaw(x.scope))}</small></span><button type="button" class="icon-btn" data-wdel="${x.id}" aria-label="Remove ${esc(x.name)}">${icon('x')}</button></li>`).join('') || '<li class="empty">No bills added yet.</li>'}</ul>
+        <div class="wz-add"><div class="wz-row">${wField('bname', 'Bill', wInput('bname', '', 'text', 'placeholder="Rent, power, Netflix…" maxlength="60"'))}${wField('bamt', 'Amount', wInput('bamt', ''))}</div>
+        <div class="wz-row">${wField('bfreq', 'How often', wSelect('bfreq', 'monthly', FREQS))}${wField('bdue', 'Next due', wInput('bdue', todayISO(), 'date'))}</div>
+        ${wField('bscope', 'Whose bill', wChips('bscope', 'ours', [['ours', 'Shared'], [a, nmRaw(a) + (a === me() ? ' (you)' : '')], [b, nmRaw(b)]]))}
+        <button type="button" class="btn wide" data-wadd>${icon('plus')} Add this bill</button></div>`,
+      skip: 'No bills to add', onSkip: () => { H().billsNone = true; },
+      save: v => { if (v.bname) { if (!addWizardBill(v)) return 'Add the bill’s amount.'; } if (!S.bills.length) return 'Add at least one bill, or tap “No bills to add”.'; } };
+    case 'fun': return {
+      h: 'Fun money, <em>no questions asked.</em>', p: 'A set amount each month for each of you to spend however you like. No commentary, ever. It comes out before safe to spend.',
+      body: wField('fa', `${esc(nmRaw(a))}’s fun money a month`, wInput('fa', +P(a).fun || '')) + wField('fb', `${esc(nmRaw(b))}’s fun money a month`, wInput('fb', +P(b).fun || '')),
+      save: v => { P(a).fun = Math.max(0, round2(+v.fa || 0)); P(b).fun = Math.max(0, round2(+v.fb || 0)); H().funSet = true; } };
+    case 'envelopes': return {
+      h: 'Your monthly <em>envelopes.</em>', p: 'A limit for each kind of everyday spending. These are starter amounts. Change any of them, and set ones you don’t need to 0.',
+      body: `<div class="wz-env">${S.categories.map(c => `<label class="wz-envrow"><span>${esc(c.name)}</span>${wInput('c_' + c.id, +c.budget || 0)}</label>`).join('')}</div>`,
+      save: v => { S.categories.forEach(c => { c.budget = Math.max(0, round2(+v['c_' + c.id] || 0)); }); H().envChecked = true; } };
+    case 'goal': {
+      const g = S.goals[0] || {};
+      return {
+        h: 'Something to <em>save for?</em>', p: 'A holiday, a house deposit, an emergency fund. You can add more goals later.',
+        body: wField('gname', 'Goal', wInput('gname', g.name || '', 'text', 'placeholder="Japan in spring" maxlength="60"')) + `<div class="wz-row">${wField('gtarget', 'Target', wInput('gtarget', g.target || ''))}${wField('gmonthly', 'Put aside each month', wInput('gmonthly', g.monthly || ''))}</div>`,
+        skip: 'Skip for now', onSkip: () => { H().goalsSkipped = true; },
+        save: v => {
+          if (!v.gname || !(v.gtarget > 0)) return 'Add a name and a target, or skip for now.';
+          if (g.id) Object.assign(g, { name: v.gname, target: round2(v.gtarget), monthly: round2(+v.gmonthly || 0) });
+          else S.goals.push({ id: uid(), name: v.gname, target: round2(v.gtarget), saved: 0, monthly: round2(+v.gmonthly || 0), scope: 'ours', date: '', img: 'travel', type: 'goal', auto: false, start: todayISO() });
+        } };
+    }
+    case 'invite': {
+      const code = SYNC.me && SYNC.me.invite;
+      const text = `Join our money planner: open ${location.origin} and tap "Start our budget", then "Join with a code". Our code is ${code}`;
+      return {
+        h: `Bring ${esc(nmRaw(b))} <em>in.</em>`, p: code ? `Send ${esc(nmRaw(b))} this code. They open the planner on their phone, tap <b>Start our budget</b>, then <b>Join with a code</b>. From then on, you’re synced.` : `${esc(nmRaw(b))} has joined. You’re synced.`,
+        body: code ? `<div class="invite-code">${esc(code)}</div><div class="row wrap" style="justify-content:center;gap:8px"><button type="button" class="btn" data-wcopy="${esc(text)}">Copy message</button>${navigator.share ? `<button type="button" class="btn" data-wshare="${esc(text)}">Share</button>` : ''}</div>` : '',
+        skip: code ? 'Later' : null, onSkip: () => { },
+        save: () => { H().inviteSent = true; } };
+    }
+    default: {
+      const mp = monthPlan(), ss = safeToSpend();
+      const ready = mp.hasPay.a || mp.hasPay.b;
+      return {
+        h: 'You’re <em>all set.</em>', p: ready ? 'Here’s what’s safe to spend together this month, and how it’s worked out.' : 'Add your pay any time and safe to spend works itself out.',
+        body: ready ? `<div class="wz-sum"><div class="wz-big">${money(Math.max(0, mp.left))}</div><div class="kicker">safe to spend together · about ${money(Math.max(0, mp.left) / ss.daysLeft)} a day</div>
+          <dl><div><dt>This month’s pay</dt><dd>${money(mp.pay)}</dd></div><div><dt>Bills</dt><dd>− ${money(mp.bills)}</dd></div><div><dt>Savings</dt><dd>− ${money(mp.goals)}</dd></div><div><dt>Fun money</dt><dd>− ${money(mp.fun)}</dd></div><div><dt>Spent together so far</dt><dd>− ${money(mp.spent)}</dd></div><div class="tot"><dt>Left to spend</dt><dd>${money(mp.left)}</dd></div></dl></div>` : '',
+        last: true, save: () => { } };
+    }
+  }
+}
+function addWizardBill(v) {
+  if (!(v.bamt > 0)) return false;
+  const k = v.bscope;
+  S.bills.push({ id: uid(), name: v.bname, amt: round2(v.bamt), freq: v.bfreq, due: v.bdue || todayISO(), scope: k, owner: k === 'ours' ? myKey() : k, acct: k === 'ours' ? jointAcct() : personAcct(k), autopay: true, kind: 'bill', group: 'needs', remind: 3, active: true, start: todayISO() });
+  materialize();
+  return true;
+}
+
+function drawWizard() {
+  const st = wizardSteps(), step = st[WZ.i], shown = st.filter(s => !s.hidden), n = shown.indexOf(step) + 1;
+  const W = wizardBody(step);
+  const el = modal(`<form class="wz" novalidate>
+    <div class="wz-top"><div class="kicker">${step.hidden ? 'Setup complete' : `Step ${n} of ${shown.length} · ${esc(step.title)}`}</div><button type="button" class="icon-btn" data-wclose aria-label="Close and finish later">${icon('x')}</button></div>
+    <div class="bar thin"><i style="width:${Math.round((step.hidden ? 1 : (n - 1) / shown.length) * 100)}%"></i></div>
+    <h2 class="wz-h">${W.h}</h2><p class="wz-p">${W.p}</p>
+    <div class="form-grid wz-body">${W.body}</div><div class="form-err" role="alert"></div>
+    <div class="modal-f">${WZ.i > 0 && !W.last ? `<button type="button" class="btn ghost" data-wback>${icon('left')} Back</button>` : ''}<span class="grow"></span>${W.skip ? `<button type="button" class="link muted" data-wskip>${esc(W.skip)}</button>` : ''}<button class="btn solid">${W.last ? 'Go to our planner' : step.key === 'invite' && SYNC.me && SYNC.me.invite ? 'I’ve sent it' : 'Continue'}</button></div></form>`, 'wz-modal');
+  const frm = el.querySelector('form'), err = el.querySelector('.form-err');
+  const read = () => { const o = {}; [...frm.elements].forEach(x => { if (!x.name) return; o[x.name] = x.classList.contains('money-in') ? (parseFloat(String(x.value).replace(/[^0-9.\-]/g, '')) || 0) : String(x.value).trim(); }); return o; };
+  el.querySelectorAll('[data-wchips]').forEach(g => g.addEventListener('click', e => { const c = e.target.closest('[data-v]'); if (!c) return; g.querySelectorAll('[data-v]').forEach(x => x.classList.toggle('on', x === c)); frm.elements[g.dataset.wchips].value = c.dataset.v; }));
+  el.querySelector('[data-wclose]').onclick = () => { closeModal(); WZ = null; render(); if (!step.hidden) toast('Saved. Pick up where you left off from Home.'); };
+  const back = el.querySelector('[data-wback]'); if (back) back.onclick = () => wizGo(-1);
+  const skip = el.querySelector('[data-wskip]'); if (skip) skip.onclick = () => { commit(() => W.onSkip && W.onSkip(), null); wizGo(1); };
+  el.querySelectorAll('[data-wdel]').forEach(x => x.onclick = () => { commit(() => { S.bills = S.bills.filter(y => y.id !== x.dataset.wdel); }, null); drawWizard(); });
+  const add = el.querySelector('[data-wadd]'); if (add) add.onclick = () => {
+    const v = read(); if (!v.bname) { err.textContent = 'Give the bill a name.'; return; }
+    let ok = true; commit(() => { ok = addWizardBill(v); }, null);
+    if (!ok) { err.textContent = 'Add the bill’s amount.'; return; }
+    drawWizard(); const nm = $('#wz_bname'); if (nm) nm.focus();
+  };
+  el.querySelectorAll('[data-wcopy]').forEach(x => x.onclick = () => navigator.clipboard?.writeText(x.dataset.wcopy).then(() => toast('Copied. Paste it into a message.')));
+  el.querySelectorAll('[data-wshare]').forEach(x => x.onclick = () => navigator.share({ title: APP.name, text: x.dataset.wshare }).catch(() => { }));
+  frm.addEventListener('submit', e => {
+    e.preventDefault();
+    if (W.last) { closeModal(); WZ = null; ui.view = 'home'; render(); window.scrollTo(0, 0); return; }
+    let msg; commit(() => { msg = W.save(read()); }, null);
+    if (msg) { err.textContent = msg; return; }
+    // after the first time through, go to the next unfinished step; while going through, simply the next one
+    const st2 = wizardSteps(); const nxt = st2.findIndex((s, j) => j > WZ.i && !s.done);
+    WZ.i = nxt < 0 ? st2.length - 1 : nxt; drawWizard();
+  });
+}
+
 /* Deluxe Couples Budget Planner — sync client (offline-first, last-writer-wins, live via WebSocket) + sign-in screens */
 'use strict';
 
@@ -3375,8 +3575,8 @@ async function submitWelcome(frm) {
     if (mode === 'join') {
       await joinHousehold(f.invite.trim());
       welcomeMode = 'order'; render(); startSync();
-      if (DEFAULT_NAMES.includes((P(me()).name || '').trim())) askMyName();
-      else { toast(`Welcome, ${nmRaw(me())}. You're synced with ${nmRaw(other(me()))}.`); if (!S.incomes.some(x => x.who === me())) setTimeout(() => incomeForm(null, { who: me() }), 700); }
+      toast(`You're synced with ${nmRaw(other(me()))}.`);
+      setTimeout(() => setupWizard(wizardNext()), 400);
       return;
     }
     await linkDevice(f.code.trim()); welcomeMode = 'order'; render(); startSync(); toast(`Signed in as ${nmRaw(me())}. Everything is synced.`);
@@ -3391,24 +3591,6 @@ function askMyName() {
   form({ title: 'Welcome', kicker: `You're synced with ${esc(nmRaw(other(me())))}`, saveLabel: 'Continue',
     fields: [['name', 'Your first name', 'text', { req: true, full: true }]],
     onSave: v => { if (!v.name) return false; commit(() => { P(me()).name = v.name; }, `Welcome, ${v.name}.`); if (!S.incomes.some(x => x.who === me())) setTimeout(() => incomeForm(null, { who: me() }), 500); } });
-}
-function setupWizard() {
-  const m = me() || 'a';
-  form({ title: 'A few quick details', kicker: 'You can change any of this later.', saveLabel: 'Finish setup', cls: 'split-lite',
-    fields: [
-      ['pay', 'Your take-home pay, each payday', 'number', { req: true }], ['freq', 'How often', 'select', { options: FREQS.filter(f => !['quarterly', 'yearly'].includes(f[0])), def: 'fortnightly' }],
-      ['anchor', 'Your most recent payday', 'date', { def: todayISO() }],
-      ['method', 'How do you want to split shared costs?', 'select', { full: true, options: Object.entries(METHODS).map(([k, x]) => [k, x.name]) }],
-      ['cur', 'Currency', 'select', { full: true, options: CURRENCIES.map(([c, l]) => [c, `${c} · ${l}`]), def: H().currency }],
-    ],
-    onSave: v => {
-      commit(() => {
-        if (v.pay > 0) S.incomes.push({ id: uid(), who: m, name: 'Paycheck', amt: round2(v.pay), freq: v.freq, anchor: v.anchor, acct: personAcct(m), kind: 'salary', taxPct: 0, start: v.anchor < todayISO() ? v.anchor : todayISO() });
-        H().split.method = v.method; H().currency = v.cur; _fmt = {};
-        materialize();
-      }, null);
-      setTimeout(inviteModal, 200);
-    } });
 }
 function inviteModal() {
   const code = SYNC.me && SYNC.me.invite;
@@ -3558,7 +3740,7 @@ document.addEventListener('click', e => {
   const { act, id, k, n, v, d } = el.dataset;
   const A = {
     addTx: () => txForm(null, { who: el.dataset.who, date: d }),
-    addIncome: () => incomeForm(null, { who: el.dataset.who }), addIncome1: () => incEntryForm(null, { date: d }), editIncome: () => incomeForm(byId('incomes', id)),
+    addIncome: () => incomeForm(null, { who: el.dataset.who }), setup: () => setupWizard(el.dataset.k || wizardNext()), addIncome1: () => incEntryForm(null, { date: d }), editIncome: () => incomeForm(byId('incomes', id)),
     addXfer: () => xferForm(),
     editEntry: () => editEntry(el.dataset.kind, id), viewReceipt: () => viewReceipt(id),
     addBill: () => billForm(), editBill: () => billForm(byId('bills', id)), payBill: () => payBill(id, d),
@@ -3673,9 +3855,7 @@ function toShop() { toast('Your own planner comes with the full version. Opening
 function freshLocalSetup() {
   // offline single-file mode: a planner for this device only
   S = starterContent(blankDoc()); dead = {}; L.demo = false; L.auth = null; rebuildSnap(); save(); render();
-  form({ title: 'Start your own', kicker: 'This copy lives on this device.', saveLabel: 'Start',
-    fields: [['an', 'Your name', 'text', { req: true }], ['ap', 'Your take-home pay', 'number'], ['af', 'Paid', 'select', { options: FREQS.slice(0, 4), def: 'fortnightly' }], ['bn', "Partner's name", 'text', { req: true }], ['bp', 'Their take-home pay', 'number'], ['bf', 'Paid', 'select', { options: FREQS.slice(0, 4), def: 'monthly' }], ['cur', 'Currency', 'select', { full: true, options: CURRENCIES.map(([c, l]) => [c, `${c} · ${l}`]) }]],
-    onSave: v => { if (!v.an || !v.bn) { toast('Add both names.'); return false; } commit(() => { P('a').name = v.an; P('b').name = v.bn; H().currency = v.cur; _fmt = {}; [['a', v.ap, v.af], ['b', v.bp, v.bf]].forEach(([k, amt, f]) => { if (amt > 0) S.incomes.push({ id: uid(), who: k, name: 'Paycheck', amt: round2(amt), freq: f, anchor: todayISO(), acct: personAcct(k), kind: 'salary', taxPct: 0, start: todayISO() }); }); materialize(); }, `Welcome, ${v.an} & ${v.bn}. Next: add your shared bills.`); } });
+  setupWizard(0);
 }
 
 /* ---------- boot ---------- */
