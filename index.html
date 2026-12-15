@@ -764,6 +764,21 @@ input[type=range]{width:100%;accent-color:var(--ink)}
   .fab{bottom:calc(env(safe-area-inset-bottom, 0px) + 82px)}
   main{padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 150px)}
 }
+
+/* setup checklist */
+.setup{margin-bottom:18px}
+.setup .bar{margin:4px 0 6px}
+.setup-list{list-style:none;margin:8px 0 0;padding:0}
+.setup-list li{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--rule)}
+.setup-list li:first-child{border-top:0}
+.setup-list .n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:.76rem;border:1px solid var(--rule);color:var(--ink-3)}
+.setup-list .n svg{width:13px;height:13px}
+.setup-list li.done .n{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.setup-list li.done .t{opacity:.5}.setup-list li.done .t b{text-decoration:line-through}
+.setup-list li.next .n{border-color:var(--ink);color:var(--ink)}
+.setup-list .t b{display:block;font-weight:500;font-size:.94rem}.setup-list .t small{display:block;font-size:.8rem;color:var(--ink-3);margin-top:2px}
+.needpay .h2 em{color:inherit;opacity:.8}
+@media (max-width:560px){.setup-list li{grid-template-columns:26px minmax(0,1fr)}.setup-list li>.row{grid-column:2}}
 </style>
 </head>
 <body>
@@ -1164,12 +1179,28 @@ function envelope(c, ym, depth = 0) {
   const r = { spent, roll, avail, left: avail - spent };
   _env.set(key, r); return r;
 }
+/* this month's money plan for the two of you, in plain sums anyone can check:
+   pay this month - bills due this month - goal savings - both fun money allowances - shared spending so far */
+function monthPlan(ym = ymOf(today())) {
+  const from = monthStart(ym), to = monthEnd(ym), t = today();
+  const payDates = s => occurrences(s.anchor, s.freq, from, to);
+  const incs = S.incomes.filter(s => s.active !== false);
+  const pay = round2(sum(incs, s => payDates(s).length * netOfTax(s)));
+  const payToCome = round2(sum(incs, s => payDates(s).filter(d => d > t).length * netOfTax(s)));
+  const bills = round2(sum(billsDue(from, to), x => +x.b.amt || 0));
+  const goals = round2(sum(S.goals.filter(g => +g.monthly > 0 && goalSaved(g) < +g.target), g => +g.monthly));
+  const fun = round2((+P('a').fun || 0) + (+P('b').fun || 0));
+  const spent = round2(sum(S.tx.filter(x => x.who === 'ours' && x.date.startsWith(ym)), x => x.kind === 'refund' ? -x.amt : x.amt));
+  const left = round2(pay - bills - goals - fun - spent);
+  return { pay, payToCome, bills, goals, fun, spent, left, hasPay: { a: incs.some(s => s.who === 'a'), b: incs.some(s => s.who === 'b') } };
+}
 function safeToSpend() {
   const ym = ymOf(today()), t = today(), end = monthEnd(ym);
   const daysLeft = daysBetween(t, end) + 1;
-  const shared = sum(S.categories, c => Math.max(0, envelope(c, ym).left));
+  const mp = monthPlan(ym);
+  const shared = Math.max(0, mp.left);
   const fun = k => Math.max(0, (+P(k).fun || 0) - sum(txIn(ym).filter(x => x.who === k), x => x.kind === 'refund' ? -x.amt : x.amt));
-  return { shared, perDay: shared / daysLeft, daysLeft, end, a: fun('a'), b: fun('b') };
+  return { shared, perDay: shared / daysLeft, daysLeft, end, a: fun('a'), b: fun('b'), plan: mp };
 }
 
 /* ============================== accounts & worth ============================== */
@@ -1743,7 +1774,7 @@ function quickAdd(placeholder = 'Log it fast: "84 groceries" or "12.50 coffee me
 /* ---------- HOME ---------- */
 VIEWS.home = () => {
   if (L.lens === 'a' || L.lens === 'b') return personalHome(L.lens);
-  const t = today(), ym = ymOf(t), pl = plan(), led = ledger(), ss = safeToSpend(), pace = budgetPace(ym), st = monthStats(ym);
+  const t = today(), ym = ymOf(t), pl = plan(), led = ledger(), ss = safeToSpend(), mp = ss.plan, pace = budgetPace(ym), st = monthStats(ym);
   const pa = personal('a'), pb = personal('b');
   const owes = led.balance > 0 ? 'b' : 'a';
   const up = upcoming(7, today());
@@ -1766,9 +1797,12 @@ VIEWS.home = () => {
       <div class="cover-deck">${under ? `${money(Math.abs(pace.diff))} under budget so far this month.` : `${money(Math.abs(pace.diff))} ahead of the month, gently does it.`}</div>
     </div>
   </section>
-  ${statement({ figure: ss.shared, label: 'safe to spend together', perDay: ss.perDay, daysLeft: ss.daysLeft, status: pace.diff >= 0 ? ['good', 'On track'] : pace.diff > -pace.budget * .08 ? ['warn', 'A little ahead'] : ['bad', 'Over pace'],
-    facts: [['Coming in', money(incomeMonthly('a') + incomeMonthly('b')), 'a month, together'], ['Bills to go', money(sum(billsDue(today(), monthEnd(ym)).filter(x => !x.paid), x => x.b.amt)), `before ${fmtDate(monthEnd(ym))}`], [Math.abs(led.balance) < .01 ? 'Settle up' : `${nmRaw(owes)} owes`, Math.abs(led.balance) < .01 ? 'Square' : money2(Math.abs(led.balance)), Math.abs(led.balance) < .01 ? 'nobody owes anybody' : `${nmRaw(other(owes))} is owed`]],
-    used: pace.budget ? pace.spent / pace.budget : 0, pace: pace.spent > 0 ? `You've spent ${money(pace.spent)} of ${money(pace.budget)}. At this pace you'll finish ${money(Math.abs(pace.budget - pace.spent / Math.max(pace.frac, .03)))} ${pace.budget - pace.spent / Math.max(pace.frac, .03) >= 0 ? 'under' : 'over'}.` : 'Nothing spent from your envelopes yet this month.' })}
+  ${setupCard()}
+  ${!mp.hasPay.a || !mp.hasPay.b ? `<section class="card ink needpay"><div class="h3">Safe to spend together</div><div class="h2 mt" style="color:inherit">Add ${!mp.hasPay.a && !mp.hasPay.b ? 'both of your' : !mp.hasPay.a ? youPossessive('a') : youPossessive('b')} pay to see what's <em>safe to spend.</em></div><p class="small mt" style="opacity:.75">It's worked out from what you're both paid this month, minus bills, savings and fun money.</p><div class="row wrap mt">${!mp.hasPay.a ? `<button class="btn" data-act="addIncome" data-who="a">Add ${youPossessive('a')} pay</button>` : ''}${!mp.hasPay.b ? `<button class="btn" data-act="addIncome" data-who="b">Add ${youPossessive('b')} pay</button>` : ''}</div></section>`
+  : statement({ figure: mp.left, label: mp.left >= 0 ? 'safe to spend together' : 'over this month’s plan', perDay: ss.perDay, daysLeft: ss.daysLeft, status: mp.left < 0 ? ['bad', 'Over the plan'] : ss.perDay < 20 ? ['warn', 'Tight this month'] : ['good', 'On track'],
+    facts: [['This month’s pay', money(mp.pay), mp.payToCome > 0 ? `${money(mp.payToCome)} still to come` : 'all paid in'], ['Set aside', money(mp.bills + mp.goals + mp.fun), `bills ${money(mp.bills)} · savings ${money(mp.goals)} · fun ${money(mp.fun)}`], [Math.abs(led.balance) < .01 ? 'Settle up' : `${nmRaw(owes)} owes`, Math.abs(led.balance) < .01 ? 'Square' : money2(Math.abs(led.balance)), Math.abs(led.balance) < .01 ? 'nobody owes anybody' : `${nmRaw(other(owes))} is owed`]],
+    used: mp.pay > 0 ? (mp.pay - Math.max(0, mp.left)) / mp.pay : 0, usedLabel: 'Of this month’s pay',
+    pace: `How it's worked out: ${money(mp.pay)} pay − ${money(mp.bills)} bills − ${money(mp.goals)} savings − ${money(mp.fun)} fun money − ${money(mp.spent)} spent together = ${money(mp.left)}.` })}
   ${quickAdd()}
 
   <div class="grid g3 mt">
@@ -1858,7 +1892,7 @@ function personalHome(k) {
     <div class="cover-top"><span>${issueNo()} · ${you ? 'your page' : 'personal page'}</span>${lensSeg()}</div>
     <div class="cover-text"><h1><span class="person">${esc(nmRaw(k))}</span>${you ? ', this one\u2019s yours.' : '\u2019s page.'}</h1><div class="cover-deck">Fun money is no-questions-asked.</div></div>
   </section>
-  ${statement({ figure: left, label: 'fun money left this month', perDay: left / ss.daysLeft, daysLeft: ss.daysLeft, status: left > 0 ? ['good', 'Yours to enjoy'] : ['bad', 'All spent'],
+  ${!al ? `<section class="card ink needpay"><div class="h3">Fun money</div><div class="h2 mt" style="color:inherit">Set ${youPossessive(k)} <em>fun money.</em></div><p class="small mt" style="opacity:.75">A no-questions-asked amount each month, just for ${you ? 'you' : nmRaw(k)}. It comes out before safe to spend.</p><div class="row wrap mt"><button class="btn" data-act="funMoney">Set fun money</button></div></section>` : statement({ figure: left, label: 'fun money left this month', perDay: left / ss.daysLeft, daysLeft: ss.daysLeft, status: left > 0 ? ['good', 'Yours to enjoy'] : ['bad', 'All spent'],
     facts: [['Take-home', money(p.inc), 'a month'], ['Share to Ours', money(p.contrib), `${pctTxt(p.pctOfIncome)} of pay`], ['Settle up', Math.abs(bal) < .01 ? 'Square' : money2(Math.abs(bal)), Math.abs(bal) < .01 ? 'all even' : bal > 0 ? `${nmRaw(other(k))} owes ${you ? 'you' : nmRaw(k)}` : `${you ? 'you owe' : nmRaw(k) + ' owes'} ${nmRaw(other(k))}`]],
     used: al ? (al - left) / al : 0, usedLabel: 'Fun money used', pace: `${money(st.personal[k])} of ${money(al)} spent so far, no commentary required.` })}
   <div class="mt"></div>
@@ -1887,6 +1921,31 @@ function personalHome(k) {
 }
 const partOfDay = () => { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'; };
 /* the centred statement: one whole figure, italic caption, a status dot, three facts, and the month as a fine measure */
+/* ---------- the guided setup checklist on Home: the order a couple actually needs ---------- */
+const youPossessive = k => (typeof me === 'function' && me() === k) ? 'your' : `${nmRaw(k)}’s`;
+function setupSteps() {
+  const tracked = S.accounts.filter(a => TRACKED.includes(a.type));
+  return [
+    { key: 'pay_a', done: S.incomes.some(s => s.who === 'a'), title: `Add ${youPossessive('a')} pay`, why: 'Take-home pay and how often it lands.', act: 'addIncome', who: 'a', btn: 'Add pay' },
+    { key: 'pay_b', done: S.incomes.some(s => s.who === 'b'), title: `Add ${youPossessive('b')} pay`, why: `${nmRaw('b')} can add it on their own phone too.`, act: 'addIncome', who: 'b', btn: 'Add pay' },
+    { key: 'balances', done: tracked.some(a => +a.start !== 0), title: 'Add your bank balances', why: 'What each account says today, so every number starts true.', act: 'balances', btn: 'Add balances' },
+    { key: 'bills', done: S.bills.length > 0, title: 'Add your bills and subscriptions', why: 'Rent, power, phones, streaming. Each is set aside before safe to spend.', act: 'addBill', btn: 'Add a bill' },
+    { key: 'fun', done: !!H().funSet, title: 'Set fun money for each of you', why: 'A no-questions-asked amount each month.', act: 'funMoney', btn: 'Set fun money' },
+    { key: 'envelopes', done: !!H().envChecked, title: 'Check your envelopes', why: 'Monthly limits for groceries, eating out and more. Starter amounts are there to edit.', act: 'setupEnv', btn: 'Review' },
+    { key: 'goals', done: S.goals.length > 0 || !!H().goalsSkipped, title: 'Add a savings goal', why: 'Optional. A holiday, a house deposit or an emergency fund.', act: 'addGoal', btn: 'Add a goal', skip: 'skipGoals' },
+    ...(L.auth ? [{ key: 'invite', done: !!SYNC.me && !SYNC.me.invite, title: `Invite ${nmRaw('b') === nmRaw(me() || 'a') ? 'your partner' : nmRaw(other(me() || 'a'))}`, why: 'Send the invite code so you are both synced.', act: 'invitePartner', btn: 'Show code' }] : []),
+    { key: 'log', done: S.tx.length > 0, title: 'Log your first spend', why: 'Then watch it appear on both phones.', act: 'addTx', btn: 'Log a spend' },
+  ];
+}
+function setupCard() {
+  if (L.demo || PEEK || L.hideSetup) return '';
+  const steps = setupSteps(), done = steps.filter(x => x.done).length;
+  if (done === steps.length) return '';
+  const next = steps.find(x => !x.done);
+  return `<section class="card setup"><div class="card-h"><div><div class="h3">Set up your planner · ${done} of ${steps.length} done</div><div class="h2" style="margin-top:6px">Next: <em>${esc(next.title.charAt(0).toLowerCase() + next.title.slice(1))}</em></div></div><button class="link muted" data-act="hideSetup">Hide</button></div>
+    <div class="bar thin">${'<i style="width:' + Math.round(done / steps.length * 100) + '%"></i>'}</div>
+    <ol class="setup-list">${steps.map((x, i) => `<li class="${x.done ? 'done' : x === next ? 'next' : ''}"><span class="n">${x.done ? icon('check') : i + 1}</span><span class="t"><b>${esc(x.title)}</b><small>${esc(x.why)}</small></span>${x.done ? '' : `<span class="row" style="gap:6px">${x.skip ? `<button class="link muted" data-act="${x.skip}">Skip</button>` : ''}<button class="btn sm ${x === next ? 'solid' : ''}" data-act="${x.act}"${x.who ? ` data-who="${x.who}"` : ''}>${x.btn}</button></span>`}</li>`).join('')}</ol></section>`;
+}
 function statement({ figure, label, perDay, daysLeft, status, facts, pace, used = null, usedLabel = 'Budget used' }) {
   const t = today(), ym = ymOf(t), days = monthEnd(ym).getDate(), d = t.getDate();
   const monthPct = clamp(d / days, 0, 1);
@@ -2588,7 +2647,7 @@ VIEWS.settings = () => {
       <div class="row wrap mt"><button class="btn solid" data-act="exportData">${icon('down')} Export</button><button class="btn" data-act="backup">${icon('down')} Download a backup</button><label class="btn">${icon('up')} Restore a backup<input type="file" accept=".json,application/json" data-file="restore" hidden></label></div>
       <p class="small muted mt">Export as an Excel workbook, CSV tables, a PDF report or a calendar file.</p></div>
     <div class="card"><div class="h3 mb">The sample couple</div><p class="small muted">${L.demo ? 'You are exploring the sample couple.' : 'Look around the sample couple any time. Your own planner stays exactly as it is, and you can come straight back.'}</p>
-      <div class="row wrap mt"><button class="btn ghost" data-act="sample">Explore the sample couple</button>${DEMO_ONLY ? `<a class="btn ghost" href="${APP.shop}" target="_blank" rel="noopener">Get the full planner</a>` : '<button class="btn ghost danger" data-act="reset">Erase this device</button>'}</div></div>
+      <div class="row wrap mt"><button class="btn ghost" data-act="sample">Explore the sample couple</button>${L.hideSetup && !L.demo ? '<button class="btn ghost" data-act="showSetup">Show the setup checklist</button>' : ''}${DEMO_ONLY ? `<a class="btn ghost" href="${APP.shop}" target="_blank" rel="noopener">Get the full planner</a>` : '<button class="btn ghost danger" data-act="reset">Erase this device</button>'}</div></div>
   </div>
   <p class="small muted mt">${APP.name} v${APP.version}. A budgeting tool, not financial advice.</p>`;
 };
@@ -2868,6 +2927,21 @@ function acctForm(a) {
     fields: [['name', 'Name', 'text', { req: true, full: true }], ['type', 'Type', 'select', { options: ACCT_TYPES }], ['start', isNew ? 'Balance today (negative if owed)' : 'Balance at last match', 'number'], ['owner', 'Whose', 'radio', { options: ownerOpts(), full: true }]],
     values: a, onSave: v => commit(() => { if (isNew) S.accounts.push({ id: uid(), ...v, matchedOn: todayISO() }); else Object.assign(a, v); }, 'Saved.'),
     onDelete: isNew ? null : () => { const used = S.tx.some(t => t.acct === a.id) || S.incomes.some(s => s.acct === a.id) || S.bills.some(b => b.acct === a.id); if (used) return toast('Entries use this account. Rename it, or set its balance to 0.'); commit(() => { S.accounts = S.accounts.filter(x => x.id !== a.id); }, 'Account removed.', true); } });
+}
+/* the bank balances for every account at once (the setup checklist) */
+function balancesForm() {
+  const list = S.accounts.filter(a => TRACKED.includes(a.type));
+  form({ title: 'Your bank balances', kicker: 'What each account says today', saveLabel: 'Save balances',
+    fields: list.map(a => ['b_' + a.id, a.owner === 'ours' ? `${a.name} (shared)` : `${nmRaw(a.owner)} · ${a.name}`, 'number']),
+    values: Object.fromEntries(list.map(a => ['b_' + a.id, round2(acctBalance(a))])),
+    onSave: v => commit(() => { list.forEach(a => { const n = +v['b_' + a.id]; if (!isNaN(n)) { a.start = round2(n); a.matchedOn = todayISO(); } }); }, 'Balances saved. Every number starts from here.') });
+}
+/* fun money for both of you */
+function funForm() {
+  form({ title: 'Fun money', kicker: 'Each month, no questions asked', saveLabel: 'Save',
+    fields: [['fa', `${nmRaw('a')}’s fun money a month`, 'number'], ['fb', `${nmRaw('b')}’s fun money a month`, 'number']],
+    values: { fa: +P('a').fun || '', fb: +P('b').fun || '' },
+    onSave: v => commit(() => { P('a').fun = Math.max(0, +v.fa || 0); P('b').fun = Math.max(0, +v.fb || 0); H().funSet = true; }, 'Fun money set.') });
 }
 function matchAcct(a) {
   const cur = acctBalance(a), tracked = TRACKED.includes(a.type);
@@ -3339,9 +3413,9 @@ function setupWizard() {
 function inviteModal() {
   const code = SYNC.me && SYNC.me.invite;
   if (!code) return toast('Your partner has already joined.');
-  const text = `Join our money planner: open ${location.origin} and tap "Join with an invite code". Our code is ${code}`;
+  const text = `Join our money planner: open ${location.origin} and tap "Start our budget", then "Join with a code". Our code is ${code}`;
   const el = modal(`<div class="modal-h"><div><div class="h2">Invite <em>${esc(nmRaw(other(me() || 'a')))}</em></div><div class="kicker sheet-sub">Last step</div></div><button class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
-    <p class="lede" style="font-size:19px">Send this code. They open the planner on their phone, tap <b>Join with an invite code</b>, and you're synced from then on.</p>
+    <p class="lede" style="font-size:19px">Send this code. They open the planner on their phone, tap <b>Start our budget</b>, then <b>Join with a code</b>, and you're synced from then on.</p>
     <div class="invite-code">${esc(code)}</div>
     <div class="modal-f"><span class="grow"></span><button class="btn" data-copy>Copy message</button>${navigator.share ? '<button class="btn solid" data-share>Share</button>' : ''}</div>`);
   el.querySelector('[data-close]').onclick = closeModal;
@@ -3535,6 +3609,11 @@ document.addEventListener('click', e => {
     freshLocal: () => DEMO_ONLY ? toShop() : freshLocalSetup(),
     sample: () => { if (L.demo || !S) return A.demo(); peekSample(); },
     unpeek: () => endPeek(),
+    balances: () => balancesForm(), funMoney: () => funForm(), invitePartner: () => inviteModal(),
+    setupEnv: () => { commit(() => { H().envChecked = true; }); ui.view = 'budget'; render(); window.scrollTo(0, 0); },
+    skipGoals: () => commit(() => { H().goalsSkipped = true; }),
+    hideSetup: () => { L.hideSetup = true; saveLocal(); render(); toast('Checklist hidden. It’s in Settings if you want it back.'); },
+    showSetup: () => { L.hideSetup = false; saveLocal(); ui.view = 'home'; render(); window.scrollTo(0, 0); },
     reset: async () => { if (PEEK) return toast('Go back to your planner first.'); if (DEMO_ONLY) { A.demo(); return toast('The sample couple is back to how it started.'); } if (!(await confirmBox('Erase this device?', L.auth ? 'This signs the device out and removes its copy. Your shared household is untouched.' : 'Everything in this planner on this device is deleted. This can’t be undone without a backup.', 'Erase', true))) return; if (L.auth) return signOut(); S = null; dead = {}; try { localStorage.removeItem(APP.dataKey); } catch { } L.demo = false; saveLocal(); render(); if (!SYNC.available) freshLocalSetup(); },
     linkDevice: () => linkCodeModal(), helpPartner: () => linkCodeModal(true), syncNow: () => { syncNow(); toast('Syncing…'); }, signOut: () => signOut(),
   };
