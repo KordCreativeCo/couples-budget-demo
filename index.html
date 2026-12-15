@@ -759,6 +759,11 @@ input[type=range]{width:100%;accent-color:var(--ink)}
 .chips .chip .muted{font-size:.72rem}
 .chips .chip svg{width:13px;height:13px;flex:none}.chips .chip{white-space:nowrap}
 .cover-photo img{object-position:center 30%}
+/* phones: the Log button always floats clear of the bottom menu, including iPhones with a home bar */
+@media (max-width:860px){
+  .fab{bottom:calc(env(safe-area-inset-bottom, 0px) + 82px)}
+  main{padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 150px)}
+}
 </style>
 </head>
 <body>
