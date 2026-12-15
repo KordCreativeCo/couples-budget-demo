@@ -902,15 +902,20 @@ const META_IDS = ['house', 'person_a', 'person_b'];
 const RESERVED = new Set(['__proto__', 'constructor', 'prototype']);
 function migrateDoc(d) {
   const meta = {}; META_IDS.forEach(m => { if (d.meta && Object.prototype.hasOwnProperty.call(d.meta, m) && d.meta[m] && typeof d.meta[m] === 'object') meta[m] = d.meta[m]; }); d.meta = meta; const b = blankDoc(); for (const k in b) if (d[k] === undefined) d[k] = b[k]; for (const m in b.meta) d.meta[m] = Object.assign({}, b.meta[m], d.meta[m] || {}); return d; }
+/* PEEK: the sample couple shown over a real planner (Settings > Explore the sample couple). While it is open the
+   real planner, its tombstones and its unsent changes are held aside, nothing is saved and nothing syncs. */
+let PEEK = null;
+const persistL = () => PEEK ? { ...L, outbox: PEEK.outbox, demo: PEEK.demo } : L;
 let saveT;
 function save() {
+  if (PEEK) { saveLocal(); return; }
   clearTimeout(saveT);
   saveT = setTimeout(() => {
-    try { if (L.demo) localStorage.removeItem(APP.dataKey); else localStorage.setItem(APP.dataKey, JSON.stringify({ doc: S, dead })); localStorage.setItem(APP.localKey, JSON.stringify(L)); }
+    try { if (L.demo) localStorage.removeItem(APP.dataKey); else localStorage.setItem(APP.dataKey, JSON.stringify({ doc: S, dead })); localStorage.setItem(APP.localKey, JSON.stringify(persistL())); }
     catch (e) { toast('This browser is out of space. Remove some receipt photos or download a backup.'); }
   }, 150);
 }
-const saveLocal = () => { try { localStorage.setItem(APP.localKey, JSON.stringify(L)); } catch { } };
+const saveLocal = () => { try { localStorage.setItem(APP.localKey, JSON.stringify(persistL())); } catch { } };
 
 /* ---------- entity bookkeeping ---------- */
 const K = (c, id) => c + '\u0001' + id;
@@ -2582,7 +2587,7 @@ VIEWS.settings = () => {
     <div class="card"><div class="h3 mb">Your data</div><p class="small muted">${auth ? 'Synced between your two devices and saved on each one.' : L.demo ? 'This is the sample couple. Nothing here is saved to an account.' : 'Saved in this browser on this device.'} Nothing is ever connected to your bank.</p>
       <div class="row wrap mt"><button class="btn solid" data-act="exportData">${icon('down')} Export</button><button class="btn" data-act="backup">${icon('down')} Download a backup</button><label class="btn">${icon('up')} Restore a backup<input type="file" accept=".json,application/json" data-file="restore" hidden></label></div>
       <p class="small muted mt">Export as an Excel workbook, CSV tables, a PDF report or a calendar file.</p></div>
-    <div class="card"><div class="h3 mb">Start again</div><p class="small muted">Load the sample couple to look around, or erase this device's copy.</p>
+    <div class="card"><div class="h3 mb">The sample couple</div><p class="small muted">${L.demo ? 'You are exploring the sample couple.' : 'Look around the sample couple any time. Your own planner stays exactly as it is, and you can come straight back.'}</p>
       <div class="row wrap mt"><button class="btn ghost" data-act="sample">Explore the sample couple</button>${DEMO_ONLY ? `<a class="btn ghost" href="${APP.shop}" target="_blank" rel="noopener">Get the full planner</a>` : '<button class="btn ghost danger" data-act="reset">Erase this device</button>'}</div></div>
   </div>
   <p class="small muted mt">${APP.name} v${APP.version}. A budgeting tool, not financial advice.</p>`;
@@ -3119,7 +3124,7 @@ function setSync(state) { if (SYNC.state === state) return; SYNC.state = state; 
 function scheduleSync(delay = 700) { if (!L.auth) return; clearTimeout(SYNC.timer); SYNC.timer = setTimeout(syncNow, delay); }
 
 async function syncNow() {
-  if (!L.auth) return;
+  if (!L.auth || PEEK) return;
   if (SYNC.busy) { SYNC.again = true; return; }
   SYNC.busy = true; setSync('syncing');
   let changed = false;
@@ -3420,9 +3425,9 @@ function render() {
     </aside>
     <main class="${entering ? 'enter' : ''}" id="main">
       <div class="mob-mark"><div class="brand-row"><img class="logo" src="${img('logo')}" alt="">${brandMark('mini')}</div><div class="row">${L.auth ? `<span class="live ${SYNC.state}">${SYNC.state === 'live' ? 'Live' : ''}</span>` : ''}${av('a', 1)}${av('b', 1)}</div></div>
-      ${L.demo ? (DEMO_ONLY
+      ${PEEK ? `<div class="banner"><span><b>You're looking at the sample couple.</b> Your own planner is safe, and nothing here is saved.</span><span class="row wrap"><button class="btn sm" data-act="tour">Take the tour</button><button class="btn sm solid" data-act="unpeek">Back to our planner</button></span></div>` : L.demo ? (DEMO_ONLY
         ? `<div class="banner"><span><b>This is the free demo.</b> Everything works with a sample couple. Nothing you enter is kept.</span><span class="row wrap"><button class="btn sm" data-act="tour">Take the tour</button><a class="btn sm solid" href="${APP.shop}" target="_blank" rel="noopener">Get the full planner</a></span></div>`
-        : `<div class="banner"><span><b>You're exploring a sample couple.</b> Everything works. Nothing here is saved.</span><span class="row wrap"><button class="btn sm" data-act="tour">Take the tour</button><button class="btn sm solid" data-act="${SYNC.available ? 'welcome' : 'freshLocal'}">Start ours</button></span></div>`) : ''}
+        : `<div class="banner"><span><b>You're exploring a sample couple.</b> Everything works. Nothing here is saved.</span><span class="row wrap"><button class="btn sm" data-act="tour">Take the tour</button><button class="btn sm solid" data-act="${SYNC.available ? 'welcome' : 'freshLocal'}">Start our budget</button></span></div>`) : ''}
       ${V()}
     </main>
     <nav class="tabs" aria-label="Main">
@@ -3524,12 +3529,13 @@ document.addEventListener('click', e => {
     pairing: () => { const [d, b] = v.split('+'); L.display = d; L.body = b; saveLocal(); render(); toast('Type pairing applied.'); },
     photoReset: () => commit(() => { S.photos = S.photos.filter(p => p.id !== id); }, 'Back to the original photo.', true), photos: () => { L.photos = k; saveLocal(); render(); }, mode: () => { L.mode = k; saveLocal(); render(); }, corners: () => { L.corners = k; saveLocal(); render(); }, size: () => { L.size = k; saveLocal(); render(); },
     backup, ics, tour, csv: () => csv(k), xlsx, reportPdf: () => reportPdf(k), exportData: () => exportModal(),
-    welcome: async () => { if (DEMO_ONLY) return toShop(); if (L.demo && !(await confirmBox('Leave the sample couple?', 'You’ll set up your own planner. The sample data is cleared from this device.', 'Start ours'))) return; S = null; L.demo = false; saveLocal(); render(); },
+    welcome: () => { if (DEMO_ONLY) return toShop(); S = null; L.demo = false; L.wantSetup = true; saveLocal(); render(); window.scrollTo(0, 0); },
     welcomeMode: () => { welcomeMode = k; render(); },
-    demo: () => { S = sampleDoc(); dead = {}; L.demo = true; L.sampleVer = SAMPLE_VER; L.auth = null; rebuildSnap(); dailyTick(); sampleFinish(); rebuildSnap(); save(); render(); if (!L.seenTour) setTimeout(tour, 350); },
+    demo: () => { L.wantSetup = false; S = sampleDoc(); dead = {}; L.demo = true; L.sampleVer = SAMPLE_VER; L.auth = null; rebuildSnap(); dailyTick(); sampleFinish(); rebuildSnap(); save(); render(); if (!L.seenTour) setTimeout(tour, 350); },
     freshLocal: () => DEMO_ONLY ? toShop() : freshLocalSetup(),
-    sample: async () => { if (L.auth) return toast('You’re signed in to a shared planner. Sign out first to explore the sample.'); if (await confirmBox('Explore the sample couple?', 'This replaces what’s on this device. Download a backup first if you want to keep it.', 'Load sample')) A.demo(); },
-    reset: async () => { if (DEMO_ONLY) { A.demo(); return toast('The sample couple is back to how it started.'); } if (!(await confirmBox('Erase this device?', L.auth ? 'This signs the device out and removes its copy. Your shared household is untouched.' : 'Everything in this planner on this device is deleted. This can’t be undone without a backup.', 'Erase', true))) return; if (L.auth) return signOut(); S = null; dead = {}; try { localStorage.removeItem(APP.dataKey); } catch { } L.demo = false; saveLocal(); render(); if (!SYNC.available) freshLocalSetup(); },
+    sample: () => { if (L.demo || !S) return A.demo(); peekSample(); },
+    unpeek: () => endPeek(),
+    reset: async () => { if (PEEK) return toast('Go back to your planner first.'); if (DEMO_ONLY) { A.demo(); return toast('The sample couple is back to how it started.'); } if (!(await confirmBox('Erase this device?', L.auth ? 'This signs the device out and removes its copy. Your shared household is untouched.' : 'Everything in this planner on this device is deleted. This can’t be undone without a backup.', 'Erase', true))) return; if (L.auth) return signOut(); S = null; dead = {}; try { localStorage.removeItem(APP.dataKey); } catch { } L.demo = false; saveLocal(); render(); if (!SYNC.available) freshLocalSetup(); },
     linkDevice: () => linkCodeModal(), helpPartner: () => linkCodeModal(true), syncNow: () => { syncNow(); toast('Syncing…'); }, signOut: () => signOut(),
   };
   if (A[act]) { e.preventDefault(); A[act](); }
@@ -3570,6 +3576,20 @@ document.addEventListener('keydown', e => {
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (L.mode === 'auto') applyLook(); });
 
+/* the sample couple as a view over your own planner, from Settings: your planner is held aside untouched */
+function peekSample() {
+  if (PEEK) return;
+  PEEK = { S, dead, outbox: L.outbox, demo: L.demo };
+  L.outbox = {}; dead = {}; S = sampleDoc(); rebuildSnap(); dailyTick(); sampleFinish(); rebuildSnap();
+  ui.view = 'home'; L.lens = 'us'; render(); window.scrollTo(0, 0);
+  toast('This is the sample couple. Your own planner is safe and waiting.');
+}
+function endPeek() {
+  if (!PEEK) return;
+  S = PEEK.S; dead = PEEK.dead; L.outbox = PEEK.outbox; L.demo = PEEK.demo; PEEK = null;
+  rebuildSnap(); ui.view = 'home'; save(); render(); window.scrollTo(0, 0); syncNow();
+  toast('Back to your planner.');
+}
 function toShop() { toast('Your own planner comes with the full version. Opening the shop.'); setTimeout(() => window.open(APP.shop, '_blank', 'noopener'), 400); }
 function freshLocalSetup() {
   // offline single-file mode: a planner for this device only
@@ -3595,7 +3615,7 @@ function freshLocalSetup() {
   if (isHosted) await detectBackend();
   if (!S) {
     // no planner yet: sign in if there's a sync server, otherwise open the sample couple
-    if (!SYNC.available) { S = sampleDoc(); L.demo = true; L.sampleVer = SAMPLE_VER; rebuildSnap(); dailyTick(); sampleFinish(); rebuildSnap(); save(); }
+    if (!SYNC.available || !L.wantSetup) { S = sampleDoc(); dead = {}; L.demo = true; L.sampleVer = SAMPLE_VER; rebuildSnap(); dailyTick(); sampleFinish(); rebuildSnap(); save(); }
     render();
     if (S && L.demo && !L.seenTour) setTimeout(tour, 450);
   } else if (L.demo && !L.seenTour) setTimeout(tour, 450);
