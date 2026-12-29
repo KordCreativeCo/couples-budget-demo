@@ -2211,7 +2211,7 @@ VIEWS.bills = () => {
     <div class="card"><div class="h3">All bills, monthly</div><div class="num mt">${money(total)}</div><div class="small muted">${money(total * 12)} a year</div></div>
     <div class="card"><div class="h3">Shared bills</div><div class="num mt">${money(sum(act.filter(b => b.scope === 'ours'), b => monthlyOf(b.amt, b.freq)))}</div></div>
     <div class="card"><div class="h3">Subscriptions</div><div class="num mt">${money(sum(subs, b => monthlyOf(b.amt, b.freq)))}</div><div class="small muted">${subs.length} services</div></div>
-    <div class="card"><div class="h3">Who's carrying it</div><div class="mt">${splitBar(ml.a.bills, ml.b.bills)}</div><div class="small muted" style="margin-top:6px">${nm('a')} ${ml.a.bills} · ${nm('b')} ${ml.b.bills}</div></div>
+    <div class="card"><div class="h3">Who looks after them</div><div class="mt">${splitBar(ml.a.bills, ml.b.bills)}</div><div class="small muted" style="margin-top:6px">${nm('a')} ${ml.a.bills} · ${nm('b')} ${ml.b.bills}</div></div>
   </div>
   ${body}`;
 };
