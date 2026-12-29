@@ -817,6 +817,11 @@ input[type=range]{width:100%;accent-color:var(--ink)}
   .cover .seg button{min-height:32px;padding:5px 11px;font-size:.76rem;max-width:104px;overflow:hidden;text-overflow:ellipsis}
   .cover-photo img.shot{object-position:center top!important;transform-origin:50% 0!important}
 }
+
+/* envelope picker under an unsorted spend */
+.li>select.input.env-pick{grid-column:2/-1;justify-self:start;width:auto;max-width:100%;margin-top:-4px;padding-right:38px;font-size:.88rem}
+@media (hover:none){.li>select.input.env-pick{font-size:16px}}
+@media print{.env-pick{display:none!important}}
 </style>
 </head>
 <body>
@@ -2012,9 +2017,11 @@ function entryFromTx(t) {
   const custom = t.who === 'ours' && t.split != null && t.split !== '';
   return { kind: 'tx', id: t.id, date: t.date, who: t.who, amt: t.kind === 'refund' ? t.amt : -t.amt,
     title: hide ? 'Fun money' : (t.desc || (catOf(t.cat) ? catName(t.cat) : 'Spending')),
-    sub: `${t.who === 'ours' ? 'Shared' : youOr(t.who) + (me() === t.who ? 'r' : "'s")} · ${hide ? 'private · ' : t.who === 'ours' || catOf(t.cat) ? esc(catName(t.cat)) + ' · ' : ''}${payer === 'joint' ? 'joint' : 'paid by ' + youLow(payer)}${custom ? ` · split ${Math.round(+t.split * 100)}/${100 - Math.round(+t.split * 100)}` : ''}${t.kind === 'refund' ? ' · refund' : ''}`,
-    receipt: !!byId('receipts', t.id), locked: isLocked(t.date, t.u), dot: t.who };
+    sub: `${t.who === 'ours' ? 'Shared' : youOr(t.who) + (me() === t.who ? 'r' : "'s")} · ${hide ? 'private · ' : catOf(t.cat) ? esc(catName(t.cat)) + ' · ' : ''}${payer === 'joint' ? 'joint' : 'paid by ' + youLow(payer)}${custom ? ` · split ${Math.round(+t.split * 100)}/${100 - Math.round(+t.split * 100)}` : ''}${t.kind === 'refund' ? ' · refund' : ''}`,
+    receipt: !!byId('receipts', t.id), locked: isLocked(t.date, t.u), dot: t.who, loose: t.who === 'ours' && !catOf(t.cat) };
 }
+/* shared spends logged without an envelope get a picker, so they can be sorted any time */
+const envPicker = id => `<select class="input env-pick" data-env="${id}" aria-label="Add to an envelope"><option value="">Add to an envelope</option>${S.categories.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}<option value="+">New envelope…</option></select>`;
 function allEntries(ym) {
   const inYM = x => x.date.startsWith(ym);
   const out = S.tx.filter(inYM).map(entryFromTx);
@@ -2033,7 +2040,7 @@ function logRow(e) {
     ${dateChip(e.date)}
     <div class="li-main"><div class="t">${ic ? `<span class="k-ico">${icon(ic)}</span>` : ''}${esc(e.title)} ${e.locked ? `<span class="lock" title="Locked by a settle-up">${icon('lock')}</span>` : ''}${e.receipt ? `<button class="lock" data-act="viewReceipt" data-id="${e.id}" title="Receipt">${icon('camera')}</button>` : ''}</div>
       <div class="s"><i class="dot ${okWho(e.dot)}"></i>${e.sub}</div></div>
-    <div class="r row">${amtTxt}<button class="icon-btn" data-act="editEntry" data-kind="${e.kind}" data-id="${e.id}" aria-label="Edit">${icon('edit')}</button></div>
+    <div class="r row">${amtTxt}<button class="icon-btn" data-act="editEntry" data-kind="${e.kind}" data-id="${e.id}" aria-label="Edit">${icon('edit')}</button></div>${e.loose ? envPicker(e.id) : ''}
   </div>`;
 }
 function upRow(u) {
@@ -2150,7 +2157,7 @@ VIEWS.budget = () => {
       <div class="mt bar-inv">${bar(pace.spent, pace.budget)}</div></div>
     <div class="card"><div class="h3">Where it went</div><div class="row mt" style="gap:18px;align-items:center">${donut(parts.slice(0, 7).map((x, i) => ({ v: x.spent, col: PALETTE[i % PALETTE.length] })), 112)}<div class="legend col">${parts.slice(0, 6).map((x, i) => `<span><i class="dot" style="background:${PALETTE[i % PALETTE.length]}"></i>${esc(x.c.name)} · ${money(x.spent)}</span>`).join('') || '<span class="muted">Nothing spent yet</span>'}</div></div></div>
   </div>
-  ${loose.length ? `<div class="card mt2"><div class="between"><div class="h3">No envelope yet</div><span class="small muted">${money(sum(loose, spendAmt))}</span></div><p class="small muted">These count towards your shared spending. Tap the pencil to choose an envelope.</p><div class="list mt">${loose.map(t => logRow(entryFromTx(t))).join('')}</div></div>` : ''}
+  ${loose.length ? `<div class="card mt2"><div class="between"><div class="h3">No envelope yet</div><span class="small muted">${money(sum(loose, spendAmt))}</span></div><p class="small muted">These count towards your shared spending. Choose an envelope for each one when you’re ready.</p><div class="list mt">${loose.map(t => logRow(entryFromTx(t))).join('')}</div></div>` : ''}
   ${groups}
   <div class="card mt2"><div class="card-h"><div class="h3">Six months of spending</div><div class="legend"><span><i class="dot ours"></i>Shared</span><span><i class="dot a"></i>${nm('a')}</span><span><i class="dot b"></i>${nm('b')}</span></div></div>${barsChart(trend, { stack: true, label: 'Spending by month' })}</div>`;
 };
@@ -2912,13 +2919,22 @@ function xferForm(x) {
 }
 
 /* ---------- envelopes ---------- */
-function catForm(c) {
+function catForm(c, onNew) {
   const isNew = !c; c = c || { name: '', budget: 0, group: 'wants', rollover: false };
   form({ title: isNew ? 'New envelope' : 'Edit envelope', kicker: 'Shared spending · resets each month',
     fields: [['name', 'Name', 'text', { req: true, full: true }], ['budget', 'Monthly budget', 'number'], ['group', 'Type', 'select', { options: GROUPS }], ['rollover', 'Roll leftovers (or overspend) into next month', 'check', { full: true }]],
     values: c,
-    onSave: v => commit(() => { if (isNew) S.categories.push({ id: uid(), ...v, start: todayISO() }); else Object.assign(c, v); }, 'Saved.'),
+    onSave: v => commit(() => { if (isNew) { const id = uid(); S.categories.push({ id, ...v, start: todayISO() }); if (onNew) onNew(id); } else Object.assign(c, v); }, 'Saved.'),
     onDelete: isNew ? null : () => { if (S.tx.some(t => t.cat === c.id)) return toast('This envelope has spending in it. Keep it with a budget of 0, or move that spending first.'); commit(() => { S.categories = S.categories.filter(x => x.id !== c.id); }, 'Envelope deleted.', true); } });
+}
+
+/* sort a spend into an envelope after it was logged */
+function setEnvelope(txId, catId) {
+  const t = byId('tx', txId); if (!t || !catId) return;
+  if (catId === '+') return catForm(null, id => { const x = byId('tx', txId); if (x) x.cat = id; });
+  if (!catOf(catId)) return;
+  closeModal();
+  commit(() => { t.cat = catId; }, `Added to ${catName(catId)}.`, true);
 }
 
 /* ---------- goals ---------- */
@@ -3832,6 +3848,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.dataset.env) { const pick = t.value; t.value = ''; return setEnvelope(t.dataset.env, pick); }
   if (t.dataset.proj) { ui[t.dataset.proj] = +t.value; return render(); }
   if (t.dataset.input === 'custom') return commit(() => { H().split.custom = +t.value; });
   if (t.dataset.input === 'debtExtra') return commit(() => { H().debtExtra = Math.max(0, +t.value || 0); });
