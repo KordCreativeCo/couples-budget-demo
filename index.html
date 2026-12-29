@@ -1048,7 +1048,10 @@ const payerOf = acctId => { const o = acctOwner(acctId); return o === 'ours' ? '
 const jointAcct = () => (S.accounts.find(a => a.owner === 'ours' && a.type === 'everyday') || S.accounts.find(a => a.owner === 'ours') || { id: 'joint' }).id;
 const personAcct = k => (S.accounts.find(a => a.owner === k && a.type === 'everyday') || S.accounts.find(a => a.owner === k) || { id: jointAcct() }).id;
 const acctLabel = id => { const a = acct(id); if (!a) return 'Unknown account'; return a.owner === 'ours' ? a.name : `${nmRaw(a.owner)} · ${a.name}`; };
-const catName = id => (byId('categories', id) || { name: 'Uncategorised' }).name;
+const catName = id => (byId('categories', id) || NO_ENV).name;
+// shared spending that hasn't been put in an envelope yet; it still counts everywhere money is added up
+const NO_ENV = { id: '', name: 'No envelope yet', group: 'wants', budget: 0 };
+const looseTx = ym => S.tx.filter(t => t.who === 'ours' && !byId('categories', t.cat) && t.date.startsWith(ym));
 const catOf = id => byId('categories', id);
 
 /* ============================== schedules ============================== */
@@ -1124,7 +1127,7 @@ function ledger() {
     else if (scope !== payer) v = payer === 'a' ? amt : -amt;
     if (Math.abs(v) > .0001) rows.push({ date, label, v, kind, payer, amt, scope, ref });
   };
-  S.tx.forEach(t => add(t.date, t.desc || catName(t.cat), t.kind === 'refund' ? -t.amt : t.amt, t.who, payerOf(t.acct), 'tx', t.id, t.split == null || t.split === '' ? null : +t.split, t.sa == null ? null : +t.sa));
+  S.tx.forEach(t => add(t.date, t.desc || (catOf(t.cat) ? catName(t.cat) : 'Spending'), t.kind === 'refund' ? -t.amt : t.amt, t.who, payerOf(t.acct), 'tx', t.id, t.split == null || t.split === '' ? null : +t.split, t.sa == null ? null : +t.sa));
   S.pay.forEach(p => { const b = byId('bills', p.bill); if (b) add(p.date, b.name, p.amt, b.scope, payerOf(p.acct), 'bill', p.id, null, p.sa == null ? null : +p.sa); });
   S.settlements.forEach(s => rows.push({ date: s.date, label: 'Settled up' + (s.note ? ' · ' + s.note : ''), v: s.from === 'b' ? -s.amt : s.amt, kind: 'settle', payer: s.from, amt: s.amt, ref: s.id }));
   rows.sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : (x.kind === 'settle') - (y.kind === 'settle'));
@@ -1348,6 +1351,8 @@ function monthStats(ym) {
   const spending = sum(tx, spendAmt), bills = sum(pays, p => p.amt);
   const saved = sum(contrib, c => c.amt);
   const byCat = S.categories.map(c => ({ c, spent: spentIn(c.id, ym), env: envelope(c, ym) }));
+  const loose = looseTx(ym);
+  if (loose.length) { const spent = sum(loose, spendAmt); byCat.push({ c: NO_ENV, spent, env: { spent, roll: 0, avail: 0, left: 0 } }); }
   const billsByKind = { bill: sum(pays.filter(p => (byId('bills', p.bill) || {}).kind !== 'sub'), p => p.amt), sub: sum(pays.filter(p => (byId('bills', p.bill) || {}).kind === 'sub'), p => p.amt) };
   const groups = { needs: 0, wants: 0, saving: saved };
   byCat.forEach(x => { groups[x.c.group === 'saving' ? 'saving' : x.c.group] += x.spent; });
@@ -1797,7 +1802,7 @@ let ui = { view: 'home', ym: ymOf(today()), who: 'all', type: 'all', q: '', calY
 function budgetPace(ym = ymOf(today())) {
   const t = today(), cur = ym === ymOf(t);
   const frac = cur ? t.getDate() / monthEnd(ym).getDate() : 1;
-  const budget = sum(S.categories, c => envelope(c, ym).avail), spent = sum(S.categories, c => envelope(c, ym).spent);
+  const budget = sum(S.categories, c => envelope(c, ym).avail), spent = sum(S.categories, c => envelope(c, ym).spent) + sum(looseTx(ym), spendAmt);
   return { budget, spent, expected: budget * frac, diff: budget * frac - spent, frac };
 }
 function lensSeg() {
@@ -2006,8 +2011,8 @@ function entryFromTx(t) {
   const payer = payerOf(t.acct);
   const custom = t.who === 'ours' && t.split != null && t.split !== '';
   return { kind: 'tx', id: t.id, date: t.date, who: t.who, amt: t.kind === 'refund' ? t.amt : -t.amt,
-    title: hide ? 'Fun money' : (t.desc || catName(t.cat)),
-    sub: `${t.who === 'ours' ? 'Shared' : youOr(t.who) + (me() === t.who ? 'r' : "'s")} · ${hide ? 'private' : esc(catName(t.cat))} · ${payer === 'joint' ? 'joint' : 'paid by ' + youLow(payer)}${custom ? ` · split ${Math.round(+t.split * 100)}/${100 - Math.round(+t.split * 100)}` : ''}${t.kind === 'refund' ? ' · refund' : ''}`,
+    title: hide ? 'Fun money' : (t.desc || (catOf(t.cat) ? catName(t.cat) : 'Spending')),
+    sub: `${t.who === 'ours' ? 'Shared' : youOr(t.who) + (me() === t.who ? 'r' : "'s")} · ${hide ? 'private · ' : t.who === 'ours' || catOf(t.cat) ? esc(catName(t.cat)) + ' · ' : ''}${payer === 'joint' ? 'joint' : 'paid by ' + youLow(payer)}${custom ? ` · split ${Math.round(+t.split * 100)}/${100 - Math.round(+t.split * 100)}` : ''}${t.kind === 'refund' ? ' · refund' : ''}`,
     receipt: !!byId('receipts', t.id), locked: isLocked(t.date, t.u), dot: t.who };
 }
 function allEntries(ym) {
@@ -2122,6 +2127,7 @@ function daySheet(di) {
 /* ---------- BUDGET (envelopes) ---------- */
 VIEWS.budget = () => {
   const ym = ui.ym, st = monthStats(ym), pace = budgetPace(ym);
+  const loose = looseTx(ym).sort((x, y) => y.date.localeCompare(x.date));
   const t = today(), isCur = ym === ymOf(t);
   const groups = GROUPS.map(([g, label]) => {
     const rows = S.categories.filter(c => (c.group || 'wants') === g);
@@ -2144,6 +2150,7 @@ VIEWS.budget = () => {
       <div class="mt bar-inv">${bar(pace.spent, pace.budget)}</div></div>
     <div class="card"><div class="h3">Where it went</div><div class="row mt" style="gap:18px;align-items:center">${donut(parts.slice(0, 7).map((x, i) => ({ v: x.spent, col: PALETTE[i % PALETTE.length] })), 112)}<div class="legend col">${parts.slice(0, 6).map((x, i) => `<span><i class="dot" style="background:${PALETTE[i % PALETTE.length]}"></i>${esc(x.c.name)} · ${money(x.spent)}</span>`).join('') || '<span class="muted">Nothing spent yet</span>'}</div></div></div>
   </div>
+  ${loose.length ? `<div class="card mt2"><div class="between"><div class="h3">No envelope yet</div><span class="small muted">${money(sum(loose, spendAmt))}</span></div><p class="small muted">These count towards your shared spending. Tap the pencil to choose an envelope.</p><div class="list mt">${loose.map(t => logRow(entryFromTx(t))).join('')}</div></div>` : ''}
   ${groups}
   <div class="card mt2"><div class="card-h"><div class="h3">Six months of spending</div><div class="legend"><span><i class="dot ours"></i>Shared</span><span><i class="dot a"></i>${nm('a')}</span><span><i class="dot b"></i>${nm('b')}</span></div></div>${barsChart(trend, { stack: true, label: 'Spending by month' })}</div>`;
 };
@@ -2547,7 +2554,7 @@ function yearReport() {
   const y = ui.reportY, ys = yearStats(y), nwNow = netWorth().total;
   const startNW = (S.nw.filter(h => h.id.startsWith(String(y))).sort((a, b) => a.id.localeCompare(b.id))[0] || { val: nwNow }).val;
   const rows = ys.rows.map(r => ({ label: MON[+r.ym.slice(5) - 1][0], values: r.future ? [{ v: ys.fc.income, col: 'var(--a)', dash: true }, { v: ys.fc.out, col: 'var(--ink)', dash: true }] : [{ v: r.income, col: 'var(--a)' }, { v: r.out, col: 'var(--ink)' }] }));
-  const cats = S.categories.map(c => ({ c, v: sum(ys.rows.filter(r => !r.future), r => (r.byCat.find(x => x.c.id === c.id) || { spent: 0 }).spent) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+  const cats = [...S.categories, NO_ENV].map(c => ({ c, v: sum(ys.rows.filter(r => !r.future), r => (r.byCat.find(x => x.c.id === c.id) || { spent: 0 }).spent) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
   return `
   <div class="between wrap mb"><div class="row"><button class="icon-btn" data-act="reportY" data-n="-1" aria-label="Previous">${icon('left')}</button><div class="h2">${y}</div><button class="icon-btn" data-act="reportY" data-n="1" aria-label="Next">${icon('right')}</button></div>${ys.remaining ? tag(`Includes a ${MON[12 - ys.remaining]}–Dec forecast`) : tag('Full year')}</div>
   <div class="report-hero"><div class="kicker">Year at a glance</div><div class="h1 sm">${ys.kept >= 0 ? `You kept <em>${money(ys.kept)}</em> of the ${money(ys.actual.income)} you earned${ys.remaining ? ' so far' : ''}.` : `You spent <em>${money(-ys.kept)} more</em> than came in${ys.remaining ? ' so far' : ''}.`}</div></div>
@@ -2763,7 +2770,7 @@ const cashAccts = a => TRACKED.includes(a.type);
 function txForm(t, preset = {}) {
   const isNew = !t;
   const m = me();
-  t = t || { date: preset.date || todayISO(), amt: '', desc: '', cat: S.categories[0]?.id, who: preset.who || 'ours', acct: preset.who && preset.who !== 'ours' ? personAcct(preset.who) : jointAcct(), split: '', kind: 'spend' };
+  t = t || { date: preset.date || todayISO(), amt: '', desc: '', cat: '', who: preset.who || 'ours', acct: preset.who && preset.who !== 'ours' ? personAcct(preset.who) : jointAcct(), split: '', kind: 'spend' };
   const rec = !isNew ? byId('receipts', t.id) : null;
   form({
     title: isNew ? 'Log spending' : 'Edit spending', kicker: isNew ? 'Shared costs are split for you' : fmtDate(t.date, 'long'), locked: !isNew && isLocked(t.date, t.u),
@@ -2773,7 +2780,7 @@ function txForm(t, preset = {}) {
       ['who', 'Whose expense', 'radio', { options: whoOpts(), full: true }],
       ['acct', 'Paid from', 'acct', { full: true, accounts: spendAccts }],
       ['split', 'Split', 'radio', { full: true, options: SPLIT_OPTS(), show: v => v.who === 'ours', hint: 'Just this purchase. Your usual split stays the same.' }],
-      ['cat', 'Envelope', 'select', { options: S.categories.map(c => [c.id, c.name]) }],
+      ['cat', 'Envelope (optional)', 'select', { options: [['', NO_ENV.name], ...S.categories.map(c => [c.id, c.name])] }],
       ['kind', 'Type', 'select', { options: [['spend', 'Spending'], ['refund', 'Refund / money back']] }],
       ['receipt', 'Receipt', 'file', { full: true, def: rec ? rec.data : '' }],
     ],
@@ -2787,7 +2794,7 @@ function txForm(t, preset = {}) {
         if (isNew) { id = uid(); S.tx.push({ id, ...data, sa: Math.round(shareA() * 10000) / 10000, by: m || (payerOf(v.acct) === 'joint' ? 'a' : payerOf(v.acct)) }); }
         else Object.assign(t, data);
         if (v.receipt && v.receipt.startsWith('data:') && (!rec || rec.data !== v.receipt)) { S.receipts = S.receipts.filter(r => r.id !== id); S.receipts.push({ id, data: v.receipt }); }
-      }, isNew ? (big ? `Logged. That was over your ask-first amount of ${money(H().askFirst)}.` : 'Logged.') : 'Saved.', !isNew, isNew ? `logged ${v.desc || catName(v.cat)} · ${money2(v.amt)}` : null);
+      }, isNew ? (big ? `Logged. That was over your ask-first amount of ${money(H().askFirst)}.` : 'Logged.') : 'Saved.', !isNew, isNew ? `logged ${v.desc || (catOf(v.cat) ? catName(v.cat) : 'a spend')} · ${money2(v.amt)}` : null);
     },
     onDelete: isNew ? null : () => commit(() => { S.tx = S.tx.filter(x => x.id !== t.id); S.receipts = S.receipts.filter(r => r.id !== t.id); }, 'Deleted.', true),
   });
@@ -2811,8 +2818,7 @@ function quickParse(text) {
   const ld = d.toLowerCase();
   let cat = S.categories.find(c => ld && (c.name.toLowerCase().startsWith(ld.split(' ')[0]) || ld.includes(c.name.toLowerCase())));
   if (!cat) { const hit = Object.keys(CAT_WORDS).find(k => ld.includes(k)); if (hit) cat = S.categories.find(c => c.name.toLowerCase().startsWith(CAT_WORDS[hit].toLowerCase().split(' ')[0])); }
-  if (!cat) cat = S.categories.find(c => c.name === 'Other') || S.categories[0];
-  return { amt, who, acct: acctId, cat: cat?.id, desc: d ? d[0].toUpperCase() + d.slice(1) : cat?.name || 'Spending' };
+  return { amt, who, acct: acctId, cat: cat?.id || '', desc: d ? d[0].toUpperCase() + d.slice(1) : cat?.name || 'Spending' };
 }
 function quickLog(text) {
   const q = quickParse(text);
@@ -3021,7 +3027,7 @@ function quizModal(k) {
 }
 function viewReceipt(id) {
   const r = byId('receipts', id), t = byId('tx', id); if (!r || !safeImg(r.data)) return toast('That receipt photo could not be shown.');
-  const el = modal(`<div class="modal-h"><div><div class="h2">${esc(t ? t.desc || catName(t.cat) : '')}</div><div class="kicker sheet-sub">Receipt</div></div><button class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div><img src="${safeImg(r.data)}" alt="Receipt photo" class="receipt-full">`, 'wide');
+  const el = modal(`<div class="modal-h"><div><div class="h2">${esc(t ? t.desc || (catOf(t.cat) ? catName(t.cat) : 'Spending') : '')}</div><div class="kicker sheet-sub">Receipt</div></div><button class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div><img src="${safeImg(r.data)}" alt="Receipt photo" class="receipt-full">`, 'wide');
   el.querySelector('[data-close]').onclick = closeModal;
 }
 function editEntry(kind, id) {
