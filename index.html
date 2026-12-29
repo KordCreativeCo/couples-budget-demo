@@ -807,6 +807,16 @@ input[type=range]{width:100%;accent-color:var(--ink)}
 .wz-sum dl div{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--rule)}
 .wz-sum dt{color:var(--ink-2)}.wz-sum dd{margin:0}.wz-sum .tot{font-weight:600;border-top:2px solid var(--ink)}
 @media (max-width:520px){.wz-row{grid-template-columns:1fr}.wz-envrow{grid-template-columns:1fr 120px}}
+
+/* phones: Us / You / partner sits in the cover's top right corner, clear of the faces */
+@media (max-width:760px){
+  .cover,[data-palette="la"] .cover{height:324px}
+  .cover .cover-top{top:10px;left:10px;right:10px;flex-wrap:nowrap;justify-content:flex-end}
+  .cover-top>span{display:none}
+  .cover-top .seg{flex:0 1 auto;margin-left:auto}
+  .cover .seg button{min-height:32px;padding:5px 11px;font-size:.76rem;max-width:104px;overflow:hidden;text-overflow:ellipsis}
+  .cover-photo img.shot{object-position:center top!important;transform-origin:50% 0!important}
+}
 </style>
 </head>
 <body>
@@ -1916,7 +1926,7 @@ function personalHome(k) {
   const you = me() === k;
   return `
   <section class="cover">
-    <div class="cover-photo"><img src="${img('page_' + k)}" alt="" style="object-position:${customPhoto('page_' + k) ? 'center 25%' : k === 'a' ? 'center 9%' : 'center 30%'};transform-origin:50% 25%"></div>
+    <div class="cover-photo"><img class="${customPhoto('page_' + k) ? '' : 'shot'}" src="${img('page_' + k)}" alt="" style="object-position:${customPhoto('page_' + k) ? 'center 25%' : k === 'a' ? 'center 9%' : 'center 30%'};transform-origin:50% 25%"></div>
     <div class="cover-top"><span>${issueNo()} · ${you ? 'your page' : 'personal page'}</span>${lensSeg()}</div>
     <div class="cover-text"><h1><span class="person">${esc(nmRaw(k))}</span>${you ? ', this one\u2019s yours.' : '\u2019s page.'}</h1><div class="cover-deck">Fun money is no-questions-asked.</div></div>
   </section>
