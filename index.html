@@ -2724,7 +2724,6 @@ VIEWS.invest = () => {
     </div>
   </section>
   ${stale.length ? `<div class="banner frame mt2"><span>${icon('bell')} <b>Values to update:</b> ${stale.map(h => esc(h.name)).join(', ')}. Your net worth uses these figures.</span><button class="btn sm" data-act="valueHolding" data-id="${stale[0].id}">Update now</button></div>` : ''}
-  </div>
   ${S.invest.length ? `
   <div class="grid g3 mt">
     <div class="card"><div class="h3">The mix</div><div class="row mt" style="gap:18px;align-items:center">${donut(pf.byKind.map((x, i) => ({ v: x.v, col: PALETTE[i % PALETTE.length] })), 112)}<div class="legend col">${pf.byKind.map((x, i) => `<span><i class="dot" style="background:${PALETTE[i % PALETTE.length]}"></i>${esc(x.l)} · ${pctTxt(pct(x.v, pf.value))}</span>`).join('')}</div></div></div>
