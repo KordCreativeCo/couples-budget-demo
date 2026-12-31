@@ -939,9 +939,10 @@ input[type=range]{width:100%;accent-color:var(--ink)}
 [data-palette] .mast-r{gap:10px 14px}[data-palette] .mast-r .seg{margin-right:6px}
 [data-palette] .ledger>.card .small.mt{margin-top:2px}
 @media (min-width:861px){
-  [data-palette] .brand{display:grid;grid-template-columns:46px 1fr;column-gap:11px;align-items:center;padding-bottom:16px}
-  [data-palette] .brand .logo{grid-row:1/3;margin:0}
-  [data-palette] .brand .mark{font-size:.95rem;align-self:end}[data-palette] .brand .mark-sub{align-self:start;margin:1px 0 0}
+  /* title and tagline sit as one tight block, centred on the logo */
+  [data-palette] .brand{display:grid;grid-template-columns:46px 1fr;grid-template-rows:auto auto;column-gap:12px;row-gap:4px;align-content:center;padding-bottom:16px}
+  [data-palette] .brand .logo{grid-row:1/3;align-self:center;margin:0}
+  [data-palette] .brand .mark{font-size:.9rem;line-height:1.02;white-space:nowrap;align-self:end}[data-palette] .brand .mark-sub{font-size:1rem;line-height:1;align-self:start;margin:0}
   /* a wide photo card: words on black, the photo beside them */
   .card.photo.span2{min-height:400px;background:#0a0a0a}
   .card.photo.span2::before{display:none}
