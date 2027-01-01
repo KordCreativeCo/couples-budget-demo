@@ -954,6 +954,61 @@ input[type=range]{width:100%;accent-color:var(--ink)}
 .card.photo .big+.small{margin-top:8px}
 [data-palette] .between>.btn{flex:none}
 @media (max-width:480px){.between:has(>div .h2):has(>.btn){flex-wrap:wrap}}
+
+/* month stepper: arrows and month always travel together */
+.stepper{display:flex;align-items:center;gap:10px}
+/* a split bar takes the figure's place, so its label lines up with the other boxes */
+.ledger>.card>.mt:has(.split-bar){order:1!important;margin-top:0;height:1.9rem;display:flex;align-items:center}
+.ledger>.card>.mt:has(.split-bar) .split-bar{flex:1}
+.ledger>.card>.mt:has(.split-bar)~.small{margin-top:0!important}
+[data-palette] .ledger>.card{border-color:var(--rule)}
+.banner a.btn{text-decoration:none}
+
+/* phones: one tidy grid on every page */
+@media (max-width:640px){
+  .mast .sub{padding-left:2px}
+  .mast-r{display:flex;flex-wrap:wrap;gap:10px!important}
+  .mast-r>.btn{flex:1 1 0;min-width:max-content;min-height:46px;padding:10px 8px!important;letter-spacing:.05em!important}
+  .mast-r>.btn.accent{flex:0 0 100%;order:-1}
+  .mast-r>.seg,.mast-r>.stepper{flex:0 0 100%;width:100%;margin:0!important}
+  .mast-r>.seg{justify-content:space-between;gap:0!important;border-bottom:1px solid var(--rule)!important}
+  .mast-r>.seg button{min-height:42px;margin-bottom:-1px}
+  .stepper{justify-content:space-between;width:100%}
+  .mast-r>.stepper{border:1px solid var(--rule);min-height:46px;padding:0 4px}
+  .mast-r>.stepper .small{font-size:.95rem;font-weight:500}
+  .between:has(>.stepper)>.stepper{flex:1 0 100%}
+  .stepper:not(.mast-r>*)>.icon-btn:first-child{margin-left:-10px}.stepper:not(.mast-r>*)>.icon-btn:last-child{margin-right:-10px}
+  .banner>.row.wrap{width:100%;gap:8px}
+  .banner>.row.wrap>.btn{flex:1 1 auto;padding-left:8px!important;padding-right:8px!important;letter-spacing:.03em!important}
+  [data-palette] .ledger>.card{padding:16px 14px 14px 16px}
+  .ledger>.card .h3{letter-spacing:.04em!important;font-size:.72rem}
+  .ledger>.card>.mt:has(.split-bar){height:1.5rem}
+  .between>.row>.icon-btn:last-child,.between>.icon-btn:last-child,.li>.r.row>.icon-btn:last-child{margin-right:-10px}
+
+  .list:not(.acct-list)>.li>.r.row:has(>.btn.sm.ghost){flex-direction:column;align-items:flex-end;gap:0}
+  .list>.li>.r.row>.btn.sm.ghost{padding-right:0;padding-left:0;min-height:40px}
+  /* wide tables become short stacked rows, so nothing runs off the side */
+  .t-stack{overflow:visible;margin-left:0;margin-right:0}
+  .t-stack table,.t-stack tbody{display:block}.t-stack thead{display:none}
+  .t-stack tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 12px;padding:16px 0;border-bottom:1px solid var(--rule);position:relative}
+  .t-stack tbody tr:first-child{border-top:1px solid var(--ink)}
+  .t-stack td{display:block;padding:0;border:0;text-align:left!important;min-width:0;font-size:.88rem;background:none!important}
+  .t-stack td::before{content:attr(data-l);display:block;margin-bottom:3px;font-size:.68rem;font-weight:500;letter-spacing:.03em;line-height:1.3;color:var(--ink-3)}
+  .t-stack td:first-child{grid-column:1/-1;font-size:.98rem;padding-right:44px}
+  .t-stack td:first-child::before,.t-stack td[data-l=""]::before{display:none}
+  .t-stack td:empty{display:none}
+  .t-stack td[data-l=""]:not(:first-child){position:absolute;top:8px;right:-10px}
+  .t-stack td[data-l=""]:has(.btn){position:static;grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+  .t-stack td[data-l=""]:has(.btn) .btn{margin-right:auto}.t-stack td[data-l=""]:has(.btn) .icon-btn:last-child{margin-right:-10px}
+  .t-stack tr.pick{background:var(--glaze);margin:0 -12px;padding-left:12px;padding-right:12px}
+  .t-ledger tr{grid-template-columns:.8fr 1fr 1fr 1fr}
+  .t-ledger td:nth-child(2){order:-1;grid-column:1/-1;font-size:.95rem}.t-ledger td:nth-child(2)::before{display:none}
+  .t-ledger td:first-child{grid-column:auto;font-size:.88rem;padding-right:0}.t-ledger td:first-child::before{display:block}
+  .t-fit{margin-left:0;margin-right:0}
+  .mast-r>.btn.ghost{border-color:var(--rule)!important}
+  .t-fit th:last-child,.t-fit td:last-child{display:none}
+  .t-fit :is(th,td){padding-left:0;padding-right:0}
+}
 </style>
 </head>
 <body>
@@ -1372,13 +1427,41 @@ function monthPlan(ym = ymOf(today())) {
   const left = round2(pay - bills - goals - fun - spent);
   return { pay, payToCome, bills, goals, fun, spent, left, hasPay: { a: incs.some(s => s.who === 'a'), b: incs.some(s => s.who === 'b') } };
 }
+/* everything each person can still spend this month, in the same plain sums as monthPlan:
+   their pay - their share of shared bills, savings and spending - their own bills, savings and spending so far.
+   Fun money is part of it. The two figures always add up to "safe to spend together" plus whatever fun money is left.
+   Someone with no pay added yet has their fun money, and their partner's pay covers the rest. */
+function canSpend(mp = monthPlan(), ym = ymOf(today())) {
+  const from = monthStart(ym), to = monthEnd(ym), due = billsDue(from, to);
+  const incs = S.incomes.filter(s => s.active !== false), goals = S.goals.filter(g => +g.monthly > 0 && goalSaved(g) < +g.target);
+  const txs = txIn(ym), amt = x => x.kind === 'refund' ? -x.amt : x.amt;
+  const part = (k, splitA) => { const sa = splitA == null || splitA === '' ? shareA() : clamp(+splitA, 0, 1); return k === 'a' ? sa : 1 - sa; };
+  const one = k => {
+    const payOf = s => occurrences(s.anchor, s.freq, from, to).length * netOfTax(s);
+    const pay = sum(incs.filter(s => s.who === k), payOf) + sum(incs.filter(s => s.who === 'ours'), payOf) * share(k);
+    const sharedBills = sum(due.filter(x => x.b.scope === 'ours'), x => +x.b.amt || 0) * share(k);
+    const sharedGoals = sum(goals.filter(g => g.scope === 'ours'), g => +g.monthly) * share(k);
+    const sharedSpent = sum(txs.filter(x => x.who === 'ours'), x => amt(x) * part(k, x.split == null || x.split === '' ? x.sa : x.split));
+    const ownBills = sum(due.filter(x => x.b.scope === k), x => +x.b.amt || 0);
+    const ownGoals = sum(goals.filter(g => g.scope === k), g => +g.monthly);
+    const spent = sum(txs.filter(x => x.who === k), amt), fun = +P(k).fun || 0;
+    return { pay, shared: sharedBills + sharedGoals + sharedSpent, sharedSpent, own: ownBills + ownGoals, spent, fun, funLeft: round2(fun - spent), funOnly: false, left: round2(pay - sharedBills - sharedGoals - sharedSpent - ownBills - ownGoals - spent) };
+  };
+  const r = { a: one('a'), b: one('b') };
+  ['a', 'b'].forEach(k => {
+    if (mp.hasPay[k]) return;
+    Object.assign(r[k], { left: r[k].funLeft, funOnly: true });
+    if (mp.hasPay[other(k)]) Object.assign(r[other(k)], { left: round2(mp.left + r[other(k)].funLeft), covers: true });
+  });
+  return r;
+}
 function safeToSpend() {
   const ym = ymOf(today()), t = today(), end = monthEnd(ym);
   const daysLeft = daysBetween(t, end) + 1;
   const mp = monthPlan(ym);
   const shared = Math.max(0, mp.left);
-  const fun = k => Math.max(0, (+P(k).fun || 0) - sum(txIn(ym).filter(x => x.who === k), x => x.kind === 'refund' ? -x.amt : x.amt));
-  return { shared, perDay: shared / daysLeft, daysLeft, end, a: fun('a'), b: fun('b'), plan: mp };
+  const each = canSpend(mp, ym);
+  return { shared, perDay: shared / daysLeft, daysLeft, end, a: each.a, b: each.b, plan: mp };
 }
 
 /* ============================== accounts & worth ============================== */
@@ -1992,7 +2075,7 @@ function lensSeg() {
   const opts = [['us', 'Us'], ['a', m === 'a' ? 'You' : nmRaw('a')], ['b', m === 'b' ? 'You' : nmRaw('b')]];
   return `<div class="seg lens">${opts.map(([k, l]) => `<button data-lens="${k}" class="${L.lens === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
 }
-function quickAdd(placeholder = 'Try "84 groceries" or "12.50 coffee me"') {
+function quickAdd(placeholder = innerWidth < 560 ? 'Try "84 groceries"' : 'Try "84 groceries" or "12.50 coffee me"') {
   return `<form class="quick" data-quick><span class="q-ico">${icon('plus')}</span><input name="q" autocomplete="off" placeholder='${esc(placeholder)}' aria-label="Quick add spending"><button class="btn sm solid">Log</button></form>`;
 }
 
@@ -2070,14 +2153,14 @@ VIEWS.home = () => {
   <div class="grid g3 mt">
     <div class="card glaze">
       <div class="h3">Breathing room</div>
-      <div class="small mt" style="color:var(--ink-2)">What's left for each of you after shared costs, your own bills, saving and fun money.</div>
+      <div class="small mt" style="color:var(--ink-2)">What's left over for each of you in a usual month, if you spend every envelope and all your fun money.</div>
       ${['a', 'b'].map(k => { const p = personal(k); return `<div class="between mt"><span class="row">${av(k)} ${youOr(k)}</span><span class="num sm ${p.left < 0 ? 'neg' : ''}">${money(p.left)}</span></div>`; }).join('')}
       <hr class="rule"><div class="small" style="color:var(--ink-2)">${Math.abs(pa.left - pb.left) < 60 ? 'You each have about the same left over.' : `${youOr(pa.left > pb.left ? 'a' : 'b')} ${me() === (pa.left > pb.left ? 'a' : 'b') ? 'have' : 'has'} ${money(Math.abs(pa.left - pb.left))} more room a month. <button class="link" data-go="fair">Compare splits</button>`}</div>
     </div>
     <div class="card">
-      <div class="card-h"><div class="h3">Fun money</div></div>
-      ${['a', 'b'].map(k => { const al = +P(k).fun || 0, left = ss[k]; return `<div class="mb"><div class="between"><span class="row">${av(k)} ${youOr(k)}</span><span class="env-day"><span class="num sm">${daily(left, ss.daysLeft)}</span><span class="u">${ss.daysLeft === 1 ? 'today' : 'a day'}</span></span></div><div class="env-rest">${money(left)} left for the rest of ${MONTHS[t.getMonth()]}</div><div style="margin-top:8px">${bar(al - left, al)}</div></div>`; }).join('')}
-      <div class="small muted">Personal spending comes out of your own fun money, not the shared pot.</div>
+      <div class="card-h"><div class="h3">What you can each spend</div></div>
+      ${['a', 'b'].map(k => { const c = ss[k]; return `<div class="mb"><div class="between"><span class="row">${av(k)} ${youOr(k)}</span><span class="env-day"><span class="num sm ${c.left < 0 ? 'neg' : ''}">${daily(c.left, ss.daysLeft)}</span><span class="u">${ss.daysLeft === 1 ? 'today' : 'a day'}</span></span></div><div class="env-rest ${c.left < 0 ? 'neg' : ''}">${c.left < 0 ? `${money(-c.left)} over for ${MONTHS[t.getMonth()]}` : `${money(c.left)} left for the rest of ${MONTHS[t.getMonth()]}`}</div><div style="margin-top:8px">${bar(c.sharedSpent + c.spent, c.sharedSpent + c.spent + Math.max(0, c.left))}</div><div class="small muted" style="margin-top:6px">${c.funOnly ? `Fun money only, until ${youPossessive(k)} pay is added` : c.fun ? c.funLeft < 0 ? `${money(-c.funLeft)} over on fun money` : `Includes ${money(c.funLeft)} fun money` : 'No fun money set'}</div></div>`; }).join('')}
+      <div class="small muted">Each total includes that person’s share of what’s safe to spend together. Shared spending, like groceries, comes out of it too.</div>
     </div>
     ${photoCard('date', `<div class="h3">Your next money date</div><div class="big" style="margin-top:6px">${dleft === 0 ? 'Tonight' : dleft === 1 ? 'Tomorrow' : `${dleft} days`}</div><div class="small muted">${DOWL[dow(nd)]} ${fmtDate(nd, 'long')} · ${streak()} month streak</div><button class="btn sm mt" data-act="startDate">Start it now</button>`)}
   </div>
@@ -2109,7 +2192,7 @@ function personalHome(k) {
   const bal = k === 'a' ? led.balance : -led.balance;
   const myGoals = S.goals.map(g => ({ g, mine: sum(S.contrib.filter(c => c.goal === g.id && c.by === k), c => c.amt) })).filter(x => x.mine > 0 || x.g.scope === k);
   const myDebts = S.debts.filter(d => d.owner === k);
-  const al = +P(k).fun || 0, left = ss[k];
+  const c = ss[k], mp = ss.plan, al = c.fun;
   const hidden = privacyHidden(k);
   const last = paychecks(k, 1)[0];
   const pr = last ? paycheckReport(last) : null;
@@ -2118,11 +2201,12 @@ function personalHome(k) {
   <section class="cover">
     <div class="cover-photo"><img class="${customPhoto('page_' + k) ? '' : 'shot'}" src="${img('page_' + k)}" alt="" style="object-position:${customPhoto('page_' + k) ? 'center 25%' : k === 'a' ? 'center 9%' : 'center 30%'};transform-origin:50% 25%"></div>
     <div class="cover-top"><span>${issueNo()} · ${you ? 'your page' : 'personal page'}</span>${lensSeg()}</div>
-    <div class="cover-text"><h1><span class="person">${esc(nmRaw(k))}</span>${you ? ', your page.' : '\u2019s page.'}</h1><div class="cover-deck">Your own spending money for the month.</div></div>
+    <div class="cover-text"><h1><span class="person">${esc(nmRaw(k))}</span>${you ? ', your page.' : '\u2019s page.'}</h1><div class="cover-deck">Everything ${you ? 'you' : esc(nmRaw(k))} can spend this month.</div></div>
   </section>
-  ${!al ? `<section class="card ink needpay"><div class="h3">Fun money</div><div class="h2 mt" style="color:inherit">Set ${youPossessive(k)} <em>fun money.</em></div><p class="small mt" style="opacity:.75">A set amount each month, just for ${you ? 'you' : nmRaw(k)}. It comes out before safe to spend.</p><div class="row wrap mt"><button class="btn" data-act="funMoney">Set fun money</button></div></section>` : statement({ left: al - st.personal[k], label: 'fun money', restLabel: 'fun money left', daysLeft: ss.daysLeft, status: left > 0 ? ['good', 'Money left'] : ['bad', 'All spent'],
-    facts: [['Take-home', money(p.inc), 'a month'], ['Share to Ours', money(p.contrib), `${pctTxt(p.pctOfIncome)} of pay`], ['Settle up', Math.abs(bal) < .01 ? 'Square' : money2(Math.abs(bal)), Math.abs(bal) < .01 ? 'all even' : bal > 0 ? `${nmRaw(other(k))} owes ${you ? 'you' : nmRaw(k)}` : `${you ? 'you owe' : nmRaw(k) + ' owes'} ${nmRaw(other(k))}`]],
-    used: al ? (al - left) / al : 0, usedLabel: 'Fun money used', pace: `${money(st.personal[k])} of ${money(al)} spent so far.` })}
+  ${c.funOnly ? `<section class="card ink needpay"><div class="h3">What ${you ? 'you' : nmRaw(k)} can spend</div><div class="h2 mt" style="color:inherit">Add ${youPossessive(k)} pay to see the <em>full amount.</em></div><p class="small mt" style="opacity:.75">${al ? `For now it’s fun money only: ${money(Math.max(0, c.funLeft))} left for the rest of ${MONTHS[t.getMonth()]}.` : 'It’s worked out from pay, minus shared costs, own bills and savings.'}</p><div class="row wrap mt"><button class="btn" data-act="addIncome" data-who="${k}">Add ${youPossessive(k)} pay</button>${al ? '' : '<button class="btn" data-act="funMoney">Set fun money</button>'}</div></section>` : statement({ left: c.left, label: `for ${you ? 'you' : nmRaw(k)} to spend`, restLabel: 'left to spend', daysLeft: ss.daysLeft, status: c.left < 0 ? ['bad', 'Over the plan'] : c.left / ss.daysLeft < 10 ? ['warn', 'Tight this month'] : ['good', 'On track'],
+    facts: [['Fun money', al ? money(Math.abs(c.funLeft)) : '<button class="link" style="color:inherit;border-color:currentColor" data-act="funMoney">Set</button>', al ? `${c.funLeft < 0 ? 'over' : 'left'}, of ${money(al)}` : 'none set yet'], ['Share to Ours', money(p.contrib), `${pctTxt(p.pctOfIncome)} of pay`], ['Settle up', Math.abs(bal) < .01 ? 'Square' : money2(Math.abs(bal)), Math.abs(bal) < .01 ? 'all even' : bal > 0 ? `${nmRaw(other(k))} owes ${you ? 'you' : nmRaw(k)}` : `${you ? 'you owe' : nmRaw(k) + ' owes'} ${nmRaw(other(k))}`]],
+    used: c.sharedSpent + c.spent + Math.max(0, c.left) > 0 ? (c.sharedSpent + c.spent) / (c.sharedSpent + c.spent + Math.max(0, c.left)) : 0, usedLabel: 'Spending money used',
+    pace: c.covers ? `How it's worked out: ${money(mp.left)} safe to spend together ${c.funLeft < 0 ? '−' : '+'} ${money(Math.abs(c.funLeft))} ${c.funLeft < 0 ? 'overspent on' : 'left in'} fun money = ${money(c.left)}.` : `How it's worked out: ${money(c.pay)} pay this month − ${money(c.shared)} share of shared bills, savings and spending − ${money(c.own)} own bills and savings − ${money(c.spent)} own spending so far = ${money(c.left)}.${al ? ' Fun money is included.' : ''}` })}
   <div class="mt"></div>
   <div class="grid g3">
     <div class="card">
@@ -2132,7 +2216,7 @@ function personalHome(k) {
         <button class="link mt" data-act="openReport" data-k="paycheck" data-who="${k}">Paycheck report</button>` : empty('No paycheck yet', 'Add a pay in Income and it logs itself on payday.', `<button class="btn sm" data-go="income">Add income</button>`)}
     </div>
     <div class="card span2"><div class="card-h"><div class="h3">${you ? 'Your' : nm(k) + "'s"} spending · ${MONTHS[t.getMonth()]}</div><button class="link" data-act="addTx" data-who="${k}">Add</button></div>
-      <div class="between"><div><div class="num">${money(st.personal[k])}</div><div class="small muted">of ${money(al)} fun money spent</div></div><div style="width:45%">${bar(al - left, al)}</div></div>
+      <div class="between"><div><div class="num">${money(st.personal[k])}</div><div class="small muted">${al ? `of ${money(al)} fun money spent` : 'spent so far'}</div></div><div style="width:45%">${al ? bar(st.personal[k], al) : ''}</div></div>
       ${hidden ? `<div class="mt">${empty('Kept private', `${esc(nmRaw(k))}'s fun-money purchases show as totals only.`)}</div>` : mine.length ? `<div class="list mt">${mine.slice(0, 7).map(x => logRow(entryFromTx(x))).join('')}</div>` : `<div class="mt">${empty('Nothing yet', 'Personal spending you log shows here.')}</div>`}
     </div>
   </div>
@@ -2251,13 +2335,13 @@ VIEWS.log = () => {
     rows += logRow(e);
   });
   return `
-  ${mast(ymLabel(ym), 'Your <em>spending log.</em>', `<button class="icon-btn" data-act="ym" data-n="-1" aria-label="Previous month">${icon('left')}</button><span class="small">${ymLabel(ym)}</span><button class="icon-btn" data-act="ym" data-n="1" aria-label="Next month">${icon('right')}</button><button class="btn solid" data-act="addTx">${icon('plus')} Spend</button><button class="btn" data-act="addIncome1">${icon('in')} Income</button><button class="btn" data-act="addXfer">${icon('swap')} Transfer</button>`)}
+  ${mast('What you’ve both spent', 'Your <em>spending log.</em>', `<div class="stepper"><button class="icon-btn" data-act="ym" data-n="-1" aria-label="Previous month">${icon('left')}</button><span class="small">${ymLabel(ym)}</span><button class="icon-btn" data-act="ym" data-n="1" aria-label="Next month">${icon('right')}</button></div><button class="btn solid" data-act="addTx">${icon('plus')} Spend</button><button class="btn" data-act="addIncome1">${icon('in')} Income</button><button class="btn" data-act="addXfer">${icon('swap')} Transfer</button>`)}
   ${quickAdd()}
   <div class="grid g4 ledger mt">
     <div class="card"><div class="h3">In</div><div class="num mt pos">${money(st.income)}</div><div class="small muted">after tax set-aside</div></div>
     <div class="card"><div class="h3">Out</div><div class="num mt">${money(st.out)}</div><div class="small muted">${money(st.spending)} spending · ${money(st.bills)} bills</div></div>
     <div class="card"><div class="h3">Kept</div><div class="num mt ${st.kept < 0 ? 'neg' : ''}">${money(st.kept)}</div><div class="small muted">${pctTxt(pct(st.kept, st.income))} of what came in</div></div>
-    <div class="card"><div class="h3">Who paid at the till</div><div class="mt">${splitBar(st.paidBy.a, st.paidBy.b)}</div><div class="small muted" style="margin-top:6px">${nm('a')} ${money(st.paidBy.a)} · ${nm('b')} ${money(st.paidBy.b)} · joint ${money(st.paidBy.joint)}</div></div>
+    <div class="card"><div class="h3">Who paid</div><div class="mt">${splitBar(st.paidBy.a, st.paidBy.b)}</div><div class="small muted" style="margin-top:6px">${nm('a')} ${money(st.paidBy.a)} · ${nm('b')} ${money(st.paidBy.b)} · joint ${money(st.paidBy.joint)}</div></div>
   </div>
   <div class="card mt">
     <div class="between wrap mb log-tools">
@@ -2297,12 +2381,12 @@ VIEWS.cal = () => {
   return `
   ${mast('Paydays, bills and transfers', 'Your <em>calendar.</em>', `<button class="btn" data-act="ics">${icon('cal')} Add to my calendar</button>`)}
   <div class="grid g4 ledger">
-    <div class="card"><div class="h3">Paydays this month</div><div class="num mt pos">${money(inc)}</div><div class="small muted">${pays.length} paydays${S.incomes.some(src => src.kind === 'salary' && ['weekly', 'fortnightly'].includes(src.freq) && pays.filter(x => x.src === src).length > (src.freq === 'weekly' ? 4 : 2)) ? ' · an extra payday this month' : ''}</div></div>
+    <div class="card"><div class="h3">Pay this month</div><div class="num mt pos">${money(inc)}</div><div class="small muted">${pays.length} paydays${S.incomes.some(src => src.kind === 'salary' && ['weekly', 'fortnightly'].includes(src.freq) && pays.filter(x => x.src === src).length > (src.freq === 'weekly' ? 4 : 2)) ? ' · an extra payday this month' : ''}</div></div>
     <div class="card"><div class="h3">Bills this month</div><div class="num mt">${money(due)}</div><div class="small muted">${money(paid)} paid so far</div></div>
     <div class="card"><div class="h3">Spent so far</div><div class="num mt">${money(sum(txIn(ym), spendAmt))}</div></div>
     <div class="card"><div class="h3">Money date</div><div class="num mt">${fmtDate(nd, 'day')}</div></div>
   </div>
-  <div class="card mt"><div class="between wrap mb"><div class="row"><button class="icon-btn" data-act="calYM" data-n="-1" aria-label="Previous">${icon('left')}</button><div class="h2">${ymLabel(ym)}</div><button class="icon-btn" data-act="calYM" data-n="1" aria-label="Next">${icon('right')}</button></div>
+  <div class="card mt"><div class="between wrap mb"><div class="row stepper"><button class="icon-btn" data-act="calYM" data-n="-1" aria-label="Previous">${icon('left')}</button><div class="h2">${ymLabel(ym)}</div><button class="icon-btn" data-act="calYM" data-n="1" aria-label="Next">${icon('right')}</button></div>
     <div class="legend"><span><i class="dot a"></i>${nm('a')}</span><span><i class="dot b"></i>${nm('b')}</span><span><i class="dot ours"></i>Shared</span><span class="muted">Tap any day to see it or log on it</span></div></div>
     <div class="cal">${cells}</div></div>`;
 };
@@ -2337,7 +2421,7 @@ VIEWS.budget = () => {
   const parts = st.byCat.filter(x => x.spent > 0).sort((a, b) => b.spent - a.spent);
   const trend = [-5, -4, -3, -2, -1, 0].map(n => { const y = shiftYM(ym, n), m = monthStats(y); return { label: MON[monthStart(y).getMonth()].toUpperCase(), values: [{ v: m.sharedSpent, col: 'var(--ink)' }, { v: m.personal.a, col: 'var(--a)' }, { v: m.personal.b, col: 'var(--b)' }], note: money(m.sharedSpent + m.personal.a + m.personal.b) }; });
   return `
-  ${mast(ymLabel(ym), 'Monthly <em>envelopes.</em>', `<button class="icon-btn" data-act="ym" data-n="-1" aria-label="Previous">${icon('left')}</button><span class="small">${ymLabel(ym)}</span><button class="icon-btn" data-act="ym" data-n="1" aria-label="Next">${icon('right')}</button><button class="btn" data-act="addCat">${icon('plus')} Envelope</button>`)}
+  ${mast('What’s left in each one', 'Monthly <em>envelopes.</em>', `<div class="stepper"><button class="icon-btn" data-act="ym" data-n="-1" aria-label="Previous">${icon('left')}</button><span class="small">${ymLabel(ym)}</span><button class="icon-btn" data-act="ym" data-n="1" aria-label="Next">${icon('right')}</button></div><button class="btn" data-act="addCat">${icon('plus')} Envelope</button>`)}
   <div class="grid g3">
     <div class="card ink span2"><div class="h3">All your envelopes</div>
       <div class="row wrap mt" style="gap:36px;align-items:flex-end"><div>${isCur ? envDaily({ left: allLeft }, daysLeft, MONTHS[t.getMonth()], 'big') : `<div class="big">${money(allLeft)}</div><div class="small muted">left across your shared envelopes</div>`}</div>
@@ -2368,10 +2452,10 @@ VIEWS.income = () => {
   return `
   ${mast('Paychecks, side income &amp; the tax pot', 'Income <em>&amp; paydays.</em>', `<button class="btn" data-act="addIncome1">${icon('plus')} One-off income</button><button class="btn solid" data-act="addIncome">${icon('plus')} Regular income</button>`)}
   <div class="grid g4 ledger">
-    <div class="card ink"><div class="h3">Together you bring in</div><div class="big mt">${money(incomeMonthly('a') + incomeMonthly('b'))}</div><div class="small muted mt">a month · ${pctTxt(shareA())} / ${pctTxt(1 - shareA())}</div></div>
-    <div class="card"><div class="h3">Landed in ${MONTHS[today().getMonth()]}</div><div class="num mt pos">${money(st.income)}</div><div class="small muted">${st.inc.length} payments logged</div></div>
-    <div class="card"><div class="h3">Side income this month</div><div class="num mt">${money(sum(side, x => x.amt))}</div><div class="small muted">${side.length} payments</div></div>
-    <div class="card glaze"><div class="h3">Tax pot · this year</div><div class="num mt">${money(taxYTD)}</div><div class="small" style="color:var(--ink-2)">Set aside automatically from side income.</div></div>
+    <div class="card ink"><div class="h3">Coming in</div><div class="big mt">${money(incomeMonthly('a') + incomeMonthly('b'))}</div><div class="small muted mt">a month · ${pctTxt(shareA())} / ${pctTxt(1 - shareA())}</div></div>
+    <div class="card"><div class="h3">Landed so far</div><div class="num mt pos">${money(st.income)}</div><div class="small muted">${st.inc.length} payments in ${MONTHS[today().getMonth()]}</div></div>
+    <div class="card"><div class="h3">Side income</div><div class="num mt">${money(sum(side, x => x.amt))}</div><div class="small muted">${side.length} payments this month</div></div>
+    <div class="card glaze"><div class="h3">Tax pot</div><div class="num mt">${money(taxYTD)}</div><div class="small" style="color:var(--ink-2)">set aside this year</div></div>
   </div>
   <div class="grid g2 mt">${srcCard('a')}${srcCard('b')}</div>
   <div class="grid g2 mt">
@@ -2388,7 +2472,7 @@ VIEWS.bills = () => {
   const ml = mentalLoad(), t = today();
   const due3 = billsDue(t, addDays(t, 3)).filter(x => !x.paid);
   const right = `${seg([['list', 'All'], ['subs', 'Subscriptions'], ['who', "Who's on it"]], ui.billView, 'billView')}<button class="btn solid" data-act="addBill">${icon('plus')} Bill</button>`;
-  const rowsFor = list => `<div class="table-wrap"><table><thead><tr><th>Bill</th><th>Who's on it</th><th>Paid from</th><th>How often</th><th>Next due</th><th class="n">Amount</th><th></th></tr></thead><tbody>
+  const rowsFor = list => `<div class="table-wrap t-stack"><table><thead><tr><th>Bill</th><th>Who's on it</th><th>Paid from</th><th>How often</th><th>Next due</th><th class="n">Amount</th><th></th></tr></thead><tbody>
     ${list.map(b => { const nx = occurrences(b.due, b.freq, t, addDays(t, 400))[0]; const paidNext = nx && S.pay.some(p => p.bill === b.id && p.date === iso(nx)); return `<tr class="${b.active === false ? 'muted' : ''}">
       <td><b class="wt">${esc(b.name)}</b> ${b.autopay ? tag('auto') : ''} ${b.kind === 'sub' ? tag('sub') : ''}</td>
       <td><span class="row">${av(b.owner, 1)} ${youOr(b.owner)}</span></td>
@@ -2410,10 +2494,10 @@ VIEWS.bills = () => {
   ${mast('What’s due and who looks after it', 'Bills <em>&amp; subscriptions.</em>', right)}
   ${due3.length ? `<div class="banner"><span>${icon('bell')} <b>Due soon:</b> ${due3.map(x => `${esc(x.b.name)} ${money(x.b.amt)} ${daysBetween(t, x.d) === 0 ? 'today' : `in ${daysBetween(t, x.d)} day${daysBetween(t, x.d) > 1 ? 's' : ''}`}${x.b.autopay ? ' (autopay)' : ''}`).join(' · ')}</span><button class="btn sm" data-act="ics">${icon('cal')} Reminders in my calendar</button></div>` : ''}
   <div class="grid g4 ledger">
-    <div class="card"><div class="h3">All bills, monthly</div><div class="num mt">${money(total)}</div><div class="small muted">${money(total * 12)} a year</div></div>
+    <div class="card"><div class="h3">Bills a month</div><div class="num mt">${money(total)}</div><div class="small muted">${money(total * 12)} a year</div></div>
     <div class="card"><div class="h3">Shared bills</div><div class="num mt">${money(sum(act.filter(b => b.scope === 'ours'), b => monthlyOf(b.amt, b.freq)))}</div></div>
     <div class="card"><div class="h3">Subscriptions</div><div class="num mt">${money(sum(subs, b => monthlyOf(b.amt, b.freq)))}</div><div class="small muted">${subs.length} services</div></div>
-    <div class="card"><div class="h3">Who looks after them</div><div class="mt">${splitBar(ml.a.bills, ml.b.bills)}</div><div class="small muted" style="margin-top:6px">${nm('a')} ${ml.a.bills} · ${nm('b')} ${ml.b.bills}</div></div>
+    <div class="card"><div class="h3">Who’s on it</div><div class="mt">${splitBar(ml.a.bills, ml.b.bills)}</div><div class="small muted" style="margin-top:6px">${nm('a')} ${ml.a.bills} · ${nm('b')} ${ml.b.bills}</div></div>
   </div>
   ${body}`;
 };
@@ -2471,7 +2555,7 @@ VIEWS.fair = () => {
   </section>
   <div class="card mt2">
     <div class="card-h"><div class="h3">Four ways to split ${money(pl.total)} a month</div><span class="small muted">Tap one to choose it</span></div>
-    <div class="table-wrap"><table>
+    <div class="table-wrap t-stack"><table>
       <thead><tr><th>Method</th><th class="n">${nm('a')} puts in</th><th class="n">${nm('b')} puts in</th><th class="n">% of pay</th><th class="n">${nm('a')} keeps</th><th class="n">${nm('b')} keeps</th></tr></thead>
       <tbody>${rows.map(r => `<tr class="${H().split.method === r.k ? 'pick' : ''} clickable" data-act="method" data-k="${r.k}">
         <td><div class="row">${H().split.method === r.k ? tag('Ours', 'fill') : ''}<b class="wt">${r.m.name}</b></div><div class="small muted">${pctTxt(r.sa)} / ${pctTxt(1 - r.sa)}</div></td>
@@ -2499,7 +2583,7 @@ VIEWS.fair = () => {
   </div>
   <div class="grid g3 mt">
     <div class="card span2"><div class="card-h"><div class="h3">The ledger · latest first</div><span class="small muted">+ means ${nm('b')} owes ${nm('a')}</span></div>
-      ${recent.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>What</th><th>Paid by</th><th class="n">Effect</th><th class="n">Balance</th></tr></thead><tbody>
+      ${recent.length ? `<div class="table-wrap t-stack t-ledger"><table><thead><tr><th>Date</th><th>What</th><th>Paid by</th><th class="n">Effect</th><th class="n">Balance</th></tr></thead><tbody>
       ${recent.map(r => `<tr class="${r.kind === 'settle' ? 'settle-row' : ''}"><td class="small">${fmtDate(r.date)}</td><td>${esc(r.label)} ${r.date < lockDate() && r.kind !== 'settle' ? `<span class="lock">${icon('lock')}</span>` : ''}</td><td class="small">${nm(r.payer)}</td><td class="n small ${r.v < 0 ? 'neg' : ''}">${r.v > 0 ? '+' : ''}${money2(r.v)}</td><td class="n">${money2(r.run)}</td></tr>`).join('')}
       </tbody></table></div>` : empty('Nothing to even out', 'Shared costs one of you pays for personally are listed here.')}
     </div>
@@ -2517,7 +2601,7 @@ VIEWS.date = () => {
   const hist = [...S.dates].sort((x, y) => y.date.localeCompare(x.date));
   const often = f === 'monthly' ? `every month on the ${nth(clamp(+H().dateDay || 1, 1, 31))}` : f === 'weekly' ? `every ${DOWL[dow(nd)]}` : `every second ${DOWL[dow(nd)]}`;
   return `
-  ${mast(DATE_FREQS.find(x => x[0] === f)[1], 'Your money <em>date.</em>', `<button class="btn" data-act="dateEdit" aria-pressed="${edit}">${icon(edit ? 'check' : 'edit')} ${edit ? 'Done' : 'Customise'}</button><button class="btn" data-act="ics">${icon('cal')} Put it in our calendars</button><button class="btn accent" data-act="startDate">Start our money date</button>`)}
+  ${mast(DATE_FREQS.find(x => x[0] === f)[1], 'Your money <em>date.</em>', `<button class="btn" data-act="dateEdit" aria-pressed="${edit}">${icon(edit ? 'check' : 'edit')} ${edit ? 'Done' : 'Customise'}</button><button class="btn" data-act="ics">${icon('cal')} Add to calendar</button><button class="btn accent" data-act="startDate">Start our money date</button>`)}
   ${edit ? dateEditor() : ''}
   <div class="grid g3 ${edit ? 'mt' : ''}">
     ${photoCard('date', `<div class="h3">Next date</div><div class="big" style="margin-top:6px">${DOWL[dow(nd)]} ${fmtDate(nd, 'long')}</div><div class="small muted">${dl === 0 ? 'Today' : `In ${dl} day${dl === 1 ? '' : 's'}`}${dateTime() ? ` at ${clock(dateTime())}` : ''} · ${host === 'ours' ? 'you both host' : `${youOr(host)} ${me() === host ? 'host' : 'hosts'}`} · ${often}</div><p class="lede mt">${steps.length} short step${steps.length === 1 ? '' : 's'}, with your numbers already filled in.</p>`, 'span2 tall')}
@@ -2701,7 +2785,7 @@ VIEWS.debt = () => {
       <div class="grid g2 mt"><div class="card flat tight"><div class="h3">Interest saved</div><div class="num mt">${base.ok && sim.ok ? money(Math.max(0, base.interest - sim.interest)) : 'n/a'}</div></div><div class="card flat tight"><div class="h3">Sooner by</div><div class="num mt">${base.ok && sim.ok ? `${Math.floor((base.months - sim.months) / 12)}y ${(base.months - sim.months) % 12}m` : '—'}</div></div></div></div>
   </div>
   <div class="mt">${lineChart(pts, { label: 'Total debt over time', dots: false, zero: true })}</div>
-  <div class="table-wrap mt"><table><thead><tr><th>Debt</th><th>Whose</th><th class="n">Rate</th><th class="n">Minimum</th><th class="n">Balance</th><th class="n">Paid off</th><th></th></tr></thead><tbody>
+  <div class="table-wrap t-stack mt"><table><thead><tr><th>Debt</th><th>Whose</th><th class="n">Rate</th><th class="n">Minimum</th><th class="n">Balance</th><th class="n">Paid off</th><th></th></tr></thead><tbody>
     ${ordered.map((d, i) => { const r = sim.debts.find(x => x.id === d.id); const off = r && r.paidOff ? addMonths(today(), r.paidOff, 1) : null; return `<tr>
       <td><b class="wt">${esc(d.name)}</b></td><td><span class="row">${av(d.owner, 1)} ${nm(d.owner)}</span></td><td class="n">${d.apr}%</td><td class="n">${money(d.min)}</td><td class="n"><span class="serif fig">${money(d.bal)}</span></td>
       <td class="n small">${off ? `${MON[off.getMonth()]} ${off.getFullYear()}` : d.bal > 0 ? 'No date' : 'Paid'}</td>
@@ -2719,7 +2803,7 @@ VIEWS.worth = () => {
   return `
   ${mast('What you own, minus what you owe', 'Your <em>net worth.</em>', `<button class="btn solid" data-act="addAcct">${icon('plus')} Account</button>`)}
   <div class="grid g4 ledger">
-    <div class="card ink"><div class="h3">Together you're worth</div><div class="big mt">${money(nw.total)}</div>${prev ? `<div class="small muted mt">${signed(nw.total - prev.val)} since ${MON[monthStart(prev.id).getMonth()]}</div>` : ''}</div>
+    <div class="card ink"><div class="h3">Together</div><div class="big mt">${money(nw.total)}</div>${prev ? `<div class="small muted mt">${signed(nw.total - prev.val)} since ${MON[monthStart(prev.id).getMonth()]}</div>` : ''}</div>
     <div class="card"><div class="h3">Ours</div><div class="num mt">${money(nw.ours)}</div></div>
     <div class="card"><div class="h3">${nm('a')}</div><div class="num mt">${money(nw.a)}</div></div>
     <div class="card"><div class="h3">${nm('b')}</div><div class="num mt">${money(nw.b)}</div></div>
@@ -2769,7 +2853,7 @@ function monthReport() {
   const sub = sum(S.bills.filter(b => b.kind === 'sub' && b.active !== false), b => monthlyOf(b.amt, b.freq));
   if (sub > 40) tips.push(`Subscriptions are ${money(sub * 12)} a year. Check whether you still use them all.`);
   return `
-  <div class="between wrap mb"><div class="row"><button class="icon-btn" data-act="reportYM" data-n="-1" aria-label="Previous">${icon('left')}</button><div class="h2">${ymLabel(ym)}</div><button class="icon-btn" data-act="reportYM" data-n="1" aria-label="Next">${icon('right')}</button></div>${tag('Budget vs actual')}</div>
+  <div class="between wrap mb"><div class="row stepper"><button class="icon-btn" data-act="reportYM" data-n="-1" aria-label="Previous">${icon('left')}</button><div class="h2">${ymLabel(ym)}</div><button class="icon-btn" data-act="reportYM" data-n="1" aria-label="Next">${icon('right')}</button></div>${tag('Budget vs actual')}</div>
   <div class="report-hero"><div class="kicker">${live ? `Month so far · day ${dayN} of ${days}` : 'Month report'}</div><div class="h1 sm">${hero}</div></div>
   <div class="grid g4 ledger mt">
     <div class="card"><div class="h3">${live ? 'Earned so far' : 'Earned'}</div><div class="num mt">${money(st.income)}</div><div class="small muted">${live ? (toCome > 0 ? `${money(toCome)} still to come` : 'All of this month’s pay is in') : (Math.abs(st.income - prev.income) < 1 ? 'Same as last month' : `${signed(st.income - prev.income)} vs last month`)}</div></div>
@@ -2778,7 +2862,7 @@ function monthReport() {
     <div class="card"><div class="h3">Saved to goals</div><div class="num mt">${money(st.saved)}</div></div>
   </div>
   <div class="grid g3 mt">
-    <div class="card span2"><div class="h3">Budget vs actual</div><div class="table-wrap mt"><table><thead><tr><th>Envelope</th><th class="n">Budget</th><th class="n">Spent</th><th class="n">Left</th><th style="width:28%"></th></tr></thead><tbody>
+    <div class="card span2"><div class="h3">Budget vs actual</div><div class="table-wrap t-fit mt"><table><thead><tr><th>Envelope</th><th class="n">Budget</th><th class="n">Spent</th><th class="n">Left</th><th style="width:28%"></th></tr></thead><tbody>
       ${st.byCat.filter(x => x.env.avail || x.spent).map(x => `<tr><td>${esc(x.c.name)}</td><td class="n">${money(x.env.avail)}</td><td class="n">${money(x.spent)}</td><td class="n ${x.env.left < 0 ? 'neg' : ''}">${money(x.env.left)}</td><td>${bar(x.spent, x.env.avail, 'thin')}</td></tr>`).join('')}
       </tbody></table></div></div>
     <div class="card"><div class="h3">${live ? 'Compared with last month' : 'What changed'}</div><div class="list mt">${changes.map(x => kv(esc(x.c.name), `<span class="${x.d > 0 ? 'neg' : 'pos'}">${x.d > 0 ? '+' : '−'}${money(Math.abs(x.d))}</span>`)).join('') || '<div class="small muted">Much the same as last month.</div>'}</div>
@@ -2795,13 +2879,13 @@ function yearReport() {
   const rows = ys.rows.map(r => ({ label: MON[+r.ym.slice(5) - 1][0], values: r.future ? [{ v: ys.fc.income, col: 'var(--a)', dash: true }, { v: ys.fc.out, col: 'var(--ink)', dash: true }] : [{ v: r.income, col: 'var(--a)' }, { v: r.out, col: 'var(--ink)' }] }));
   const cats = [...S.categories, NO_ENV].map(c => ({ c, v: sum(ys.rows.filter(r => !r.future), r => (r.byCat.find(x => x.c.id === c.id) || { spent: 0 }).spent) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
   return `
-  <div class="between wrap mb"><div class="row"><button class="icon-btn" data-act="reportY" data-n="-1" aria-label="Previous">${icon('left')}</button><div class="h2">${y}</div><button class="icon-btn" data-act="reportY" data-n="1" aria-label="Next">${icon('right')}</button></div>${ys.remaining ? tag(`Includes a ${MON[12 - ys.remaining] === 'Dec' ? 'December' : MON[12 - ys.remaining] + ' to Dec'} forecast`) : tag('Full year')}</div>
+  <div class="between wrap mb"><div class="row stepper"><button class="icon-btn" data-act="reportY" data-n="-1" aria-label="Previous">${icon('left')}</button><div class="h2">${y}</div><button class="icon-btn" data-act="reportY" data-n="1" aria-label="Next">${icon('right')}</button></div>${ys.remaining ? tag(`Includes a ${MON[12 - ys.remaining] === 'Dec' ? 'December' : MON[12 - ys.remaining] + ' to Dec'} forecast`) : tag('Full year')}</div>
   <div class="report-hero"><div class="kicker">Year at a glance</div><div class="h1 sm">${ys.kept >= 0 ? `You kept <em>${money(ys.kept)}</em> of the ${money(ys.actual.income)} you earned${ys.remaining ? ' so far' : ''}.` : `You spent <em>${money(-ys.kept)} more</em> than came in${ys.remaining ? ' so far' : ''}.`}</div></div>
   <div class="grid g4 ledger mt">
     <div class="card"><div class="h3">Earned</div><div class="num mt">${money(ys.actual.income)}</div><div class="small muted">forecast ${money(ys.forecast.income)}</div></div>
     <div class="card"><div class="h3">Spent &amp; bills</div><div class="num mt">${money(ys.actual.out)}</div><div class="small muted">forecast ${money(ys.forecast.out)}</div></div>
     <div class="card"><div class="h3">Savings rate</div><div class="num mt">${pctTxt(ys.rate)}</div></div>
-    <div class="card"><div class="h3">Net worth this year</div><div class="num mt">${signed(nwNow - startNW)}</div></div>
+    <div class="card"><div class="h3">Net worth</div><div class="num mt">${signed(nwNow - startNW)}</div></div>
   </div>
   <div class="card mt"><div class="card-h"><div class="h3">In vs out, every month</div><div class="legend"><span><i class="dot a"></i>In</span><span><i class="dot ours"></i>Out</span><span class="muted">Dashed = forecast</span></div></div>${barsChart(rows, { label: 'In and out by month' })}</div>
   <div class="grid g3 mt">
@@ -2814,7 +2898,7 @@ function report5030() {
   const ym = ui.reportYM, st = monthStats(ym), inc = st.income || (incomeMonthly('a') + incomeMonthly('b'));
   const parts = [['Needs', st.groups.needs, .5, 'Rent, bills, groceries, transport'], ['Wants', st.groups.wants, .3, 'Eating out, fun money, subscriptions'], ['Savings & debt', st.groups.saving, .2, 'Goals and extra debt payments']];
   return `
-  <div class="between wrap mb"><div class="row"><button class="icon-btn" data-act="reportYM" data-n="-1" aria-label="Previous">${icon('left')}</button><div class="h2">${ymLabel(ym)}</div><button class="icon-btn" data-act="reportYM" data-n="1" aria-label="Next">${icon('right')}</button></div></div>
+  <div class="between wrap mb"><div class="row stepper"><button class="icon-btn" data-act="reportYM" data-n="-1" aria-label="Previous">${icon('left')}</button><div class="h2">${ymLabel(ym)}</div><button class="icon-btn" data-act="reportYM" data-n="1" aria-label="Next">${icon('right')}</button></div></div>
   <div class="report-hero"><div class="kicker">50 / 30 / 20</div><div class="h1 sm">You saved <em>${pctTxt(pct(st.groups.saving, inc))}</em> of your income, against a goal of 20%.</div></div>
   <div class="grid g3 mt">${parts.map(([l, v, tgt, d]) => `<div class="card"><div class="h3">${l}</div><div class="big mt">${pctTxt(pct(v, inc))}</div><div class="small muted">${money(v)} · goal ${pctTxt(tgt)}</div><div class="mt">${bar(pct(v, inc), tgt * 1.6)}</div><div class="small muted mt">${d}</div>
     <div class="small mt ${(l === 'Savings & debt' ? pct(v, inc) < tgt : pct(v, inc) > tgt) ? 'warn' : 'pos'}">${l === 'Savings & debt' ? (pct(v, inc) >= tgt ? 'On target.' : `${money(tgt * inc - v)} short of 20%.`) : (pct(v, inc) <= tgt ? 'Within the guide.' : `${money(v - tgt * inc)} over the guide.`)}</div></div>`).join('')}</div>
@@ -2849,6 +2933,7 @@ const GUIDE = [
   ['Start here', 'Add both of your paychecks in <b>Income</b>, then your shared bills in <b>Bills</b>. Set envelope budgets in <b>Envelopes</b>. After that, paydays and autopay bills log themselves.'],
   ['Logging', 'Tap <b>+</b> anywhere, or type into the quick-add bar: "84 groceries", "12.50 coffee me", "60 fuel joint". Choose whose expense it is (shared or personal) and which account paid. Shared costs are split for you.'],
   ['Fair share', 'Pick how you split shared costs: by income, 50/50, equal breathing room, or your own percentage. Any single purchase can be split differently when you log it.'],
+  ['What you can each spend', 'Each of you has your own total on Home. It’s your pay this month, minus your share of shared bills, savings and spending, minus your own bills, savings and spending so far. Your fun money is part of it.'],
   ['Settle up', 'When one of you pays for something shared from a personal account, the other owes their share. The balance updates as you log. Settle up whenever you like, and everything before it locks.'],
   ['Accounts', 'Every spend, bill, payday and transfer moves an account balance. Once a month, tap <b>Match</b> and type what your bank says. If the two differ, the planner adjusts the balance for you.'],
   ['Syncing', 'Each of you signs in on your own phone, laptop or tablet. Changes appear on the other’s device within seconds. It works offline and catches up when you’re back online.'],
@@ -2964,7 +3049,7 @@ VIEWS.invest = () => {
       <div class="list mt">${kv(`${nm('a')}`, money(pf.added.a))}${kv(`${nm('b')}`, money(pf.added.b))}${kv('From joint', money(pf.added.ours))}</div></div>
   </div>
   <div class="card mt"><div class="card-h"><div class="h2">Holdings</div><span class="small muted">You type these values in yourself. The planner doesn’t connect to a broker.</span></div>
-    <div class="table-wrap"><table><thead><tr><th>Investment</th><th>Whose</th><th class="n">Value</th><th class="n">Put in</th><th class="n">Growth</th><th class="n">Monthly</th><th>Valued</th><th></th></tr></thead><tbody>
+    <div class="table-wrap t-stack"><table><thead><tr><th>Investment</th><th>Whose</th><th class="n">Value</th><th class="n">Put in</th><th class="n">Growth</th><th class="n">Monthly</th><th>Valued</th><th></th></tr></thead><tbody>
     ${pf.hs.sort((x, y) => y.v - x.v).map(({ h, v, c }) => { const g = v - c, old = !h.valuedOn || daysBetween(parse(h.valuedOn), t) > 31; return `<tr>
       <td><b class="wt">${esc(h.name)}</b><div class="small muted">${kindName(h.kind)}${h.ret ? ` · assumes ${h.ret}% a year` : ''}</div></td>
       <td><span class="row">${av(h.owner, 1)} ${nm(h.owner)}</span></td>
@@ -3954,6 +4039,8 @@ function render() {
       ${[['home', 'home', 'Home'], ['log', 'list', 'Log'], ['fair', 'scale', 'Fair'], ['date', 'heart', 'Date'], ['more', 'more', 'More']].map(([id, ic, l]) => `<button data-go="${id}" class="${ui.view === id ? 'on' : ''}">${icon(ic)}${l}</button>`).join('')}
     </nav>
   </div>`;
+  // phones stack the wide tables, so each figure carries its column's name
+  document.querySelectorAll('#main .t-stack table').forEach(t => { const h = [...t.querySelectorAll('thead th')].map(x => x.textContent.trim()); t.querySelectorAll('tbody tr').forEach(row => { [...row.children].forEach((td, i) => { td.dataset.l = h[i] || ''; }); }); });
   if (entering) { clearTimeout(enterT); enterT = setTimeout(() => { const m = $('#main'); if (m) m.classList.remove('enter'); }, 900); }
 }
 
